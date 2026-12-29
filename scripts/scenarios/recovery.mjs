@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { start, stop, connect, cmd, until, consoleCommand as run, log } from './server.mjs'
+import { setup } from './setup.mjs'
+
+const lobby = b => Math.abs(b.entity.position.x - 40.5) < 1 && b.heldItem?.name === 'apple'
+const equipped = b => b.heldItem?.name === 'netherite_sword'
+async function place (bot, allowed) {
+  await sleep(1800)
+  const base = bot.entity.position.floored().offset(0,-1,1)
+  const up = base.minus(base).offset(0,1,0)
+  bot.setQuickBarSlot(1)
+  await until(() => bot.heldItem?.name === 'stone', 'build item')
+  const placement = bot.placeBlock(bot.blockAt(base),up)
+  if (allowed) await placement
+  else await assert.rejects(placement, /refused to place/)
+  await sleep(200)
+  assert.equal(bot.blockAt(base.plus(up)).name, allowed ? 'stone' : 'air')
+  bot.setQuickBarSlot(0)
+}
+try {
+  let [a,b,c,d] = await setup()
+  await cmd(a, 'duel Fern alpha blade', /Sent duel/)
+  await cmd(b, 'duel accept Rook', /Accepted duel/)
+  await place(a, false)
+  await cmd(b, 'duel forfeit', /Forfeited/)
+  await cmd(a, 'duel Fern alpha bridge', /Sent duel/)
+  await cmd(b, 'duel accept Rook', /Accepted duel/)
+  await place(a, true)
+  await cmd(b, 'duel forfeit', /Forfeited/)
+  await run('execute if block 0 140 1 air run say rollback-ok', /rollback-ok/)
+  console.log('PASS build enforcement and rollback')
+  await cmd(a, 'duel Fern alpha bridge', /Sent duel/)
+  await cmd(b, 'duel accept Rook', /Accepted duel/)
+  await place(a, true)
+  await cmd(c, 'queue join ranked blade', /Joined/)
+  await cmd(d, 'duel spectate Rook', /Spectating/)
+  await run('save-all flush', /Saved the game/, 15000)
+  assert.doesNotMatch(log(), /ERROR|Exception/)
+  console.log('Killing the test server during a fight with a spectator and a queued player')
+  await stop(true)
+  await start()
+  await run('execute if block 0 140 1 air run say crash-rollback-ok', /crash-rollback-ok/)
+  a = await connect('Rook')
+  await until(() => lobby(a), 'first combatant pending restoration')
+  d = await connect('Gale')
+  await until(() => lobby(d) && d.game.gameMode === 'survival', 'spectator recovered')
+  c = await connect('Iris')
+  await cmd(c, 'queue status', /Queued for ranked blade/)
+  await cmd(c, 'queue leave', /Left queue/)
+  b = await connect('Fern')
+  await until(() => equipped(a) && equipped(b), 'match resumed with kits')
+  await cmd(a, 'revprac status', /Reserved 1.*Queued 0.*Matches 1/s)
+  await cmd(b, 'duel forfeit', /Forfeited/)
+  await until(() => [a,b,c,d].every(lobby), 'all inventories and positions recovered')
+  await cmd(a, 'stats summary bridge', /Played 2.*Wins 2/)
+  await cmd(a, 'revprac status', /Reserved 0.*Queued 0.*Matches 0/s)
+  console.log('PASS crash recovery, spectator, queue, active match and persistence')
+  await cmd(a, 'duel Fern alpha blade', /Sent duel/)
+  await cmd(b, 'duel accept Rook', /Accepted duel/)
+  await cmd(c, 'duel Gale beta blade', /Sent duel/)
+  await sleep(11500)
+  await cmd(d, 'duel accept Iris', /No pending duel found/)
+  await until(() => a.messages.some(m => /Draw vs.*Time limit/s.test(m)), 'timeout draw', 12000)
+  await cmd(a, 'revprac status', /Reserved 0.*Queued 0.*Matches 0.*Requests 0/s)
+  assert.doesNotMatch(log(), /ERROR|Exception/)
+  console.log('PASS expiry and timeout')
+} finally {
+  await stop()
+}

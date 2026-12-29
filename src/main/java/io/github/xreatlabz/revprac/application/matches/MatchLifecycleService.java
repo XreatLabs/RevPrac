@@ -167,6 +167,27 @@ public final class MatchLifecycleService {
         this.eventPublisher = new MatchEventPublisher(Objects.requireNonNull(eventSink, "eventSink"));
     }
 
+    public void resume(Match stored) {
+        mutationLock.lock();
+        try {
+            ensureIntakeOpen();
+            if (matchRepository.find(stored.id()).isPresent()) return;
+            if (stored.state() == MatchState.COMPLETED) {
+                // Original reservations vanished with the process. Baselines recover separately.
+                matchSettlementService.settle(stored);
+                matchRepository.delete(stored.id());
+                return;
+            }
+            ArenaDefinition arena = requireArena(stored.arenaId());
+            KitDefinition kit = reserveKit(stored.kitId());
+            startReservedMatchLocked(stored.id(), stored.participants().playerOne(),
+                    stored.participants().playerTwo(), stored.origin(), arena, kit,
+                    reserveArena(arena, stored.id()), ignored -> {});
+        } finally {
+            mutationLock.unlock();
+        }
+    }
+
     public Match startAcceptedDuel(DuelRequest duelRequest) {
         return startAcceptedDuel(duelRequest, match -> {
         });
@@ -328,6 +349,18 @@ public final class MatchLifecycleService {
             PlayerId winnerId = match.participants().opponentOf(playerId)
                     .orElseThrow(() -> new IllegalStateException("opponent not found"));
             completeMatchLocked(match.complete(MatchOutcome.forfeit(winnerId, playerId), clock.instant()));
+        } finally {
+            mutationLock.unlock();
+        }
+    }
+
+    public void leaveSpectator(PlayerId playerId) {
+        mutationLock.lock();
+        try {
+            if (matchRepository.findBySpectator(playerId).isEmpty()) {
+                throw new IllegalStateException("You are not spectating.");
+            }
+            handleQuit(playerId);
         } finally {
             mutationLock.unlock();
         }

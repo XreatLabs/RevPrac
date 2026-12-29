@@ -146,6 +146,15 @@ public record Tournament(
                 Optional.empty());
     }
 
+    public Tournament withdraw(PlayerId player) {
+        requireState(TournamentState.OPEN, "open");
+        List<PlayerId> remaining = new ArrayList<>(entrants);
+        if (!remaining.remove(player)) {
+            throw new IllegalStateException("player is not registered");
+        }
+        return new Tournament(id, name, maxEntrants, state, remaining, openedAt, startedAt, completedAt, winnerId);
+    }
+
     public Tournament start(Instant startedAt) {
         Objects.requireNonNull(startedAt, "startedAt");
         requireState(TournamentState.OPEN, "open");

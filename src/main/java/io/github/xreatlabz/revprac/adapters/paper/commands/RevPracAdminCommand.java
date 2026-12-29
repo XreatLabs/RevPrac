@@ -1,6 +1,12 @@
 package io.github.xreatlabz.revprac.adapters.paper.commands;
 
+import io.github.xreatlabz.revprac.adapters.paper.chat.Chat;
 import io.github.xreatlabz.revprac.adapters.paper.kits.PaperKitLoadoutAdapter;
+import io.github.xreatlabz.revprac.application.operations.AuditEntry;
+import io.github.xreatlabz.revprac.application.operations.OperationalMetricsSnapshot;
+import io.github.xreatlabz.revprac.application.operations.RegistryReloadResult;
+import io.github.xreatlabz.revprac.application.operations.StaffDiagnostics;
+import io.github.xreatlabz.revprac.application.operations.StaffOperationsService;
 import io.github.xreatlabz.revprac.bootstrap.BootstrapRuntime;
 import io.github.xreatlabz.revprac.domain.arenas.ArenaCuboid;
 import io.github.xreatlabz.revprac.domain.arenas.ArenaDefinition;
@@ -9,23 +15,21 @@ import io.github.xreatlabz.revprac.domain.arenas.ArenaSpawnPoint;
 import io.github.xreatlabz.revprac.domain.kits.KitDefinition;
 import io.github.xreatlabz.revprac.domain.kits.KitId;
 import io.github.xreatlabz.revprac.domain.kits.KitRules;
-import io.github.xreatlabz.revprac.application.integrations.IntegrationStatus;
-import io.github.xreatlabz.revprac.application.operations.AuditEntry;
-import io.github.xreatlabz.revprac.application.operations.OperationalMetricsSnapshot;
-import io.github.xreatlabz.revprac.application.operations.RegistryReloadResult;
-import io.github.xreatlabz.revprac.application.operations.StaffDiagnostics;
-import io.github.xreatlabz.revprac.application.operations.StaffOperationsService;
 import io.github.xreatlabz.revprac.domain.seasons.Season;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.locks.ReentrantLock;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.java.JavaPlugin;
 
 public final class RevPracAdminCommand implements CommandExecutor {
 
@@ -53,11 +57,14 @@ public final class RevPracAdminCommand implements CommandExecutor {
         Objects.requireNonNull(args, "args");
 
         if (!sender.hasPermission(ADMIN_PERMISSION)) {
-            sender.sendMessage("You do not have permission to use this command.");
+            Chat.send(sender, "error.permission");
             return true;
         }
 
         try {
+            if (args.length == 4 && args[0].equalsIgnoreCase("arena") && args[1].equalsIgnoreCase("setspawn")) {
+                return setSpawn(requirePlayer(sender, "/revprac arena setspawn"), new ArenaId(args[2]), args[3]);
+            }
             if (args.length >= 2 && args[0].equalsIgnoreCase("arena") && args[1].equalsIgnoreCase("create")) {
                 return handleArenaCreate(sender, args);
             }
@@ -77,23 +84,30 @@ public final class RevPracAdminCommand implements CommandExecutor {
                 return handleAudit(sender, args);
             }
             if (args.length >= 1 && args[0].equalsIgnoreCase("reload")) {
+                if (args.length == 2 && args[1].equalsIgnoreCase("messages")
+                        && command instanceof PluginCommand registered && registered.getPlugin() instanceof JavaPlugin plugin) {
+                    Chat.send(sender, Chat.reload(plugin) ? "admin.messages-reloaded" : "admin.messages-invalid");
+                    return true;
+                }
                 return handleReload(sender, args);
             }
             if (args.length >= 1 && (args[0].equalsIgnoreCase("season") || args[0].equalsIgnoreCase("seasons"))) {
                 return handleSeason(sender, args);
             }
         } catch (IllegalArgumentException | IllegalStateException exception) {
-            sender.sendMessage(exception.getMessage());
+            Chat.error(sender, exception.getMessage());
             return true;
         }
 
-        sender.sendMessage("Usage: /revprac <arena|kit|status|reload|season|metrics|integrations|audit> ...");
+        Chat.usage(sender, "/revprac arena create <id> <radius>", "/revprac arena setspawn <id> <1|2>",
+                "/revprac kit save <id> [flags]", "/revprac status", "/revprac metrics", "/revprac integrations",
+                "/revprac audit [limit]", "/revprac reload registries", "/revprac reload messages", "/revprac season list");
         return true;
     }
 
     private boolean handleArenaCreate(CommandSender sender, String[] args) {
         if (args.length != 4) {
-            sender.sendMessage("Usage: /revprac arena create <id> <radius>");
+            Chat.usage(sender, "/revprac arena create <id> <radius>");
             return true;
         }
 
@@ -120,7 +134,7 @@ public final class RevPracAdminCommand implements CommandExecutor {
                         location.getBlockY() + 8,
                         location.getBlockZ() + radius),
                 spawn,
-                spawn,
+                new ArenaSpawnPoint(worldKey, spawn.x() + Math.min(radius, 2), spawn.y(), spawn.z(), 90, 0),
                 true);
 
         persistenceLock.lock();
@@ -132,22 +146,56 @@ public final class RevPracAdminCommand implements CommandExecutor {
         } finally {
             persistenceLock.unlock();
         }
-        sender.sendMessage("Saved arena " + arenaDefinition.id().value() + ".");
+        Chat.send(sender, "admin.arena", Map.of("arena", arenaDefinition.id().value()));
+        return true;
+    }
+
+    private boolean setSpawn(Player player, ArenaId id, String side) {
+        if (!side.equals("1") && !side.equals("2")) {
+            throw new IllegalArgumentException("Choose spawn 1 or 2.");
+        }
+        Location location = player.getLocation();
+        ArenaSpawnPoint point = new ArenaSpawnPoint(player.getWorld().getKey().asString(),
+                location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch());
+        persistenceLock.lock();
+        try {
+            var registry = runtime.arenaRegistryService();
+            if (registry.activeReservationCount() > 0) {
+                throw new IllegalStateException("Cannot edit spawns during a match.");
+            }
+            List<ArenaDefinition> arenas = new ArrayList<>(registry.arenas());
+            ArenaDefinition arena = arenas.stream().filter(a -> a.id().equals(id)).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("Unknown arena."));
+            arenas.set(arenas.indexOf(arena), new ArenaDefinition(id, arena.displayName(), arena.bounds(),
+                    side.equals("1") ? point : arena.spawnOne(), side.equals("2") ? point : arena.spawnTwo(),
+                    arena.enabled()));
+            saveArenas(arenas);
+            registry.replaceAll(arenas);
+        } finally {
+            persistenceLock.unlock();
+        }
+        Chat.send(player, "admin.spawn", Map.of("side", side, "arena", id.value()));
         return true;
     }
 
     private boolean handleKitSave(CommandSender sender, String[] args) {
-        if (args.length != 3) {
-            sender.sendMessage("Usage: /revprac kit save <id>");
+        if (args.length < 3) {
+            Chat.usage(sender, "/revprac kit save <id> [flags]");
+            Chat.send(sender, "admin.flags");
             return true;
         }
 
         Player player = requirePlayer(sender, "/revprac kit save");
+        List<String> flags = List.of(args).subList(3, args.length);
+        if (!List.of("build", "ranked", "hunger", "no-regen").containsAll(flags)) {
+            throw new IllegalArgumentException("Kit options: build ranked hunger no-regen");
+        }
         KitDefinition kitDefinition = kitLoadoutAdapter.capture(
                 player,
                 new KitId(args[2]),
                 args[2],
-                new KitRules(false, false, true, false),
+                new KitRules(flags.contains("build"), flags.contains("hunger"),
+                        !flags.contains("no-regen"), flags.contains("ranked")),
                 true);
 
         persistenceLock.lock();
@@ -159,117 +207,105 @@ public final class RevPracAdminCommand implements CommandExecutor {
         } finally {
             persistenceLock.unlock();
         }
-        sender.sendMessage("Saved kit " + kitDefinition.id().value() + ".");
+        Chat.send(sender, "admin.kit", Map.of("kit", kitDefinition.id().value()));
         return true;
     }
 
     private boolean handleStatus(CommandSender sender, String[] args) {
         if (args.length != 1) {
-            sender.sendMessage("Usage: /revprac status");
+            Chat.usage(sender, "/revprac status");
             return true;
         }
 
-        StaffDiagnostics diagnostics = operations().diagnostics();
-        sender.sendMessage("RevPrac status: backend="
-                + diagnostics.storageBackend()
-                + " season="
-                + diagnostics.activeSeasonId()
-                + " arenas="
-                + diagnostics.arenaCount()
-                + " kits="
-                + diagnostics.kitCount()
-                + " reservations="
-                + diagnostics.arenaReservationCount()
-                + " queues="
-                + diagnostics.activeQueueTicketCount()
-                + " matches="
-                + diagnostics.activeMatchCount()
-                + " pending-duels="
-                + diagnostics.pendingDuelRequestCount()
-                + " events="
-                + diagnostics.metrics().publishedEvents());
+        StaffDiagnostics d = operations().diagnostics();
+        Chat.send(sender, "admin.status", Map.of(
+                "season", d.activeSeasonId(), "storage", d.storageBackend(), "arenas", d.arenaCount(),
+                "kits", d.kitCount(), "reserved", d.arenaReservationCount(), "queued", d.activeQueueTicketCount(),
+                "matches", d.activeMatchCount(), "requests", d.pendingDuelRequestCount(), "events", d.metrics().publishedEvents()));
         return true;
     }
 
     private boolean handleMetrics(CommandSender sender, String[] args) {
         if (args.length != 1) {
-            sender.sendMessage("Usage: /revprac metrics");
+            Chat.usage(sender, "/revprac metrics");
             return true;
         }
 
         OperationalMetricsSnapshot metrics = operations().diagnostics().metrics();
-        sender.sendMessage("Metrics: events="
-                + metrics.publishedEvents()
-                + " duel-requests="
-                + metrics.duelRequestsCreated()
-                + " completed-matches="
-                + metrics.matchesCompleted()
-                + " torn-down-matches="
-                + metrics.matchesTornDown());
+        Chat.send(sender, "admin.metrics", Map.of("events", metrics.publishedEvents(),
+                "requests", metrics.duelRequestsCreated(), "completed", metrics.matchesCompleted(),
+                "cleaned", metrics.matchesTornDown()));
         return true;
     }
 
     private boolean handleIntegrations(CommandSender sender, String[] args) {
         if (args.length != 1) {
-            sender.sendMessage("Usage: /revprac integrations");
+            Chat.usage(sender, "/revprac integrations");
             return true;
         }
 
-        List<String> statuses = operations().diagnostics().integrations().stream()
-                .map(RevPracAdminCommand::formatIntegration)
-                .toList();
-        sender.sendMessage("Integrations: " + String.join(", ", statuses));
+        Component list = Chat.message("admin.integrations");
+        for (var status : operations().diagnostics().integrations()) {
+            list = list.append(Chat.message("admin.integration", Map.of("plugin", status.pluginName(),
+                    "type", status.type().name().toLowerCase(java.util.Locale.ROOT).replace('_', ' '),
+                    "status", Chat.message(status.present() ? "admin.detected" : "admin.missing"))));
+        }
+        Chat.send(sender, list);
         return true;
     }
 
     private boolean handleAudit(CommandSender sender, String[] args) {
         if (args.length > 2) {
-            sender.sendMessage("Usage: /revprac audit [limit]");
+            Chat.usage(sender, "/revprac audit [limit]");
             return true;
         }
 
         int limit = args.length == 2 ? parseLimit(args[1]) : 5;
         List<AuditEntry> entries = operations().recentAudit(limit);
         if (entries.isEmpty()) {
-            sender.sendMessage("Audit: none");
+            Chat.send(sender, "admin.audit-empty");
             return true;
         }
-        sender.sendMessage("Audit: " + entries.stream()
-                .map(entry -> entry.action() + " by " + entry.actor() + " at " + entry.occurredAt())
-                .toList());
+        Chat.send(sender, "admin.audit");
+        for (AuditEntry entry : entries) {
+            Chat.send(sender, "admin.audit-entry", Map.of("action", entry.action().replace('.', ' '),
+                    "actor", entry.actor(), "time", Chat.time(entry.occurredAt())));
+        }
         return true;
     }
 
     private boolean handleReload(CommandSender sender, String[] args) {
         if (args.length != 2 || !args[1].equalsIgnoreCase("registries")) {
-            sender.sendMessage("Usage: /revprac reload registries");
+            Chat.usage(sender, "/revprac reload registries", "/revprac reload messages");
             return true;
         }
 
         RegistryReloadResult result = operations().reloadRegistries(actor(sender));
-        sender.sendMessage("Reloaded registries: arenas=" + result.arenaCount() + " kits=" + result.kitCount() + ".");
+        Chat.send(sender, "admin.reloaded", Map.of("arenas", result.arenaCount(), "kits", result.kitCount()));
         return true;
     }
 
     private boolean handleSeason(CommandSender sender, String[] args) {
         if (args.length == 2 && args[1].equalsIgnoreCase("list")) {
-            List<String> seasons = operations().seasons().stream()
-                    .map(RevPracAdminCommand::formatSeason)
-                    .toList();
-            sender.sendMessage("Seasons: " + String.join(", ", seasons));
+            Component list = Chat.message("admin.seasons");
+            for (Season season : operations().seasons()) {
+                list = list.append(Chat.message("admin.season", Map.of("season", season.id().value(),
+                        "active", season.active() ? Chat.message("admin.active") : Component.empty())));
+            }
+            Chat.send(sender, list);
             return true;
         }
         if (args.length == 3 && args[1].equalsIgnoreCase("create")) {
             Season created = operations().createSeason(actor(sender), args[2]);
-            sender.sendMessage("Created season " + created.id().value() + ".");
+            Chat.send(sender, "admin.created", Map.of("season", created.id().value()));
             return true;
         }
         if (args.length == 3 && args[1].equalsIgnoreCase("activate")) {
             Season activated = operations().activateSeason(actor(sender), args[2]);
-            sender.sendMessage("Activated season " + activated.id().value() + ".");
+            Chat.send(sender, "admin.activated", Map.of("season", activated.id().value()));
             return true;
         }
-        sender.sendMessage("Usage: /revprac season <list|create <id>|activate <id>>");
+        Chat.usage(sender, "/revprac season list", "/revprac season create <id>", "/revprac season activate <id>");
         return true;
     }
 
@@ -318,14 +354,6 @@ public final class RevPracAdminCommand implements CommandExecutor {
 
     private static String actor(CommandSender sender) {
         return sender.getName();
-    }
-
-    private static String formatIntegration(IntegrationStatus status) {
-        return status.type().name() + "/" + status.pluginName() + "=" + (status.present() ? "present" : "absent");
-    }
-
-    private static String formatSeason(Season season) {
-        return season.id().value() + (season.active() ? "(active)" : "");
     }
 
     private List<ArenaDefinition> stageArenaDefinitions(ArenaDefinition arenaDefinition) {

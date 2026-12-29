@@ -43,15 +43,24 @@ public final class RecoveryMatchRepository implements MatchRepository {
     public boolean create(Match match) {
         boolean created = delegate.create(match);
         if (created) {
-            recoveryRepository.saveMatch(match);
+            try {
+                recoveryRepository.saveMatch(match);
+            } catch (RuntimeException failure) {
+                delegate.delete(match.id());
+                throw failure;
+            }
         }
         return created;
     }
 
     @Override
     public void save(Match match) {
+        // Recovery always restarts the countdown. Elapsed ticks need no synchronous JDBC write.
+        Match previous = delegate.find(match.id()).orElse(null);
+        if (previous == null || previous.state() != match.state() || !previous.spectators().equals(match.spectators())) {
+            recoveryRepository.saveMatch(match);
+        }
         delegate.save(match);
-        recoveryRepository.saveMatch(match);
     }
 
     @Override

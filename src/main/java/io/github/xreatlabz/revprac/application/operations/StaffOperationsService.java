@@ -4,7 +4,9 @@ import io.github.xreatlabz.revprac.application.arenas.ArenaRegistryService;
 import io.github.xreatlabz.revprac.application.config.RevPracConfig;
 import io.github.xreatlabz.revprac.application.kits.KitRegistryService;
 import io.github.xreatlabz.revprac.application.matches.DuelRequestService;
+import io.github.xreatlabz.revprac.application.matches.EventFightService;
 import io.github.xreatlabz.revprac.application.matches.MatchLifecycleService;
+import io.github.xreatlabz.revprac.application.parties.PartyQueueService;
 import io.github.xreatlabz.revprac.application.queues.QueueService;
 import io.github.xreatlabz.revprac.application.seasons.SeasonService;
 import io.github.xreatlabz.revprac.domain.arenas.ArenaDefinition;
@@ -25,6 +27,8 @@ public final class StaffOperationsService {
     private final DuelRequestService duelRequestService;
     private final MatchLifecycleService matchLifecycleService;
     private final QueueService queueService;
+    private final PartyQueueService partyQueue;
+    private final EventFightService fights;
     private final SeasonService seasonService;
     private final AuditRepository auditRepository;
     private final IntegrationProbe integrationProbe;
@@ -40,6 +44,8 @@ public final class StaffOperationsService {
             DuelRequestService duelRequestService,
             MatchLifecycleService matchLifecycleService,
             QueueService queueService,
+            PartyQueueService partyQueue,
+            EventFightService fights,
             SeasonService seasonService,
             AuditRepository auditRepository,
             IntegrationProbe integrationProbe,
@@ -47,6 +53,8 @@ public final class StaffOperationsService {
             RegistryLoader<List<ArenaDefinition>> arenaLoader,
             RegistryLoader<List<KitDefinition>> kitLoader,
             Clock clock) {
+        this.partyQueue = partyQueue;
+        this.fights = fights;
         this.config = Objects.requireNonNull(config, "config");
         this.arenaRegistryService = Objects.requireNonNull(arenaRegistryService, "arenaRegistryService");
         this.kitRegistryService = Objects.requireNonNull(kitRegistryService, "kitRegistryService");
@@ -69,8 +77,8 @@ public final class StaffOperationsService {
                 arenaRegistryService.arenas().size(),
                 kitRegistryService.kits().size(),
                 arenaRegistryService.activeReservationCount(),
-                queueService.activeTicketCount(),
-                matchLifecycleService.activeMatchCount(),
+                queueService.activeTicketCount() + partyQueue.size(),
+                matchLifecycleService.activeMatchCount() + fights.activeCount(),
                 duelRequestService.pendingRequestCount(),
                 metrics.snapshot(),
                 integrationProbe.statuses());
@@ -112,7 +120,7 @@ public final class StaffOperationsService {
     }
 
     private void ensureNoActiveRuntimeStateForRegistryReload() {
-        if (queueService.activeTicketCount() > 0
+        if (queueService.hasEventPlayers() || queueService.activeTicketCount() > 0
                 || matchLifecycleService.activeMatchCount() > 0
                 || arenaRegistryService.activeReservationCount() > 0) {
             throw new IllegalStateException(
@@ -121,7 +129,7 @@ public final class StaffOperationsService {
     }
 
     private void ensureNoActiveRuntimeStateForSeasonSwitch() {
-        if (queueService.activeTicketCount() > 0
+        if (queueService.hasEventPlayers() || queueService.activeTicketCount() > 0
                 || matchLifecycleService.activeMatchCount() > 0
                 || duelRequestService.pendingRequestCount() > 0) {
             throw new IllegalStateException(

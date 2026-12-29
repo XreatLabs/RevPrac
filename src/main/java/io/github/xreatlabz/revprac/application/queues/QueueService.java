@@ -77,6 +77,16 @@ public final class QueueService {
     }
 
     public QueueTicket join(PlayerId playerId, QueueMode mode, KitId kitId, long currentTick) {
+        return join(new QueueTicketId(UUID.randomUUID()), playerId, mode, kitId, currentTick);
+    }
+
+    public void resume(QueueTicket ticket, long currentTick) {
+        if (ticket(ticket.playerId()).isPresent()) return;
+        // Reuse the durable id, but reset the search clock and refresh the active-season rating.
+        join(ticket.id(), ticket.playerId(), ticket.key().mode(), ticket.key().kitId(), currentTick);
+    }
+
+    private QueueTicket join(QueueTicketId ticketId, PlayerId playerId, QueueMode mode, KitId kitId, long currentTick) {
         Objects.requireNonNull(playerId, "playerId");
         Objects.requireNonNull(mode, "mode");
         Objects.requireNonNull(kitId, "kitId");
@@ -101,7 +111,7 @@ public final class QueueService {
                     ? ratingService.queueJoinRating(playerId, kitId, queueConfig.rankedBaseRating())
                     : null;
             QueueTicket ticket = new QueueTicket(
-                    new QueueTicketId(UUID.randomUUID()),
+                    ticketId,
                     playerId,
                     new QueueKey(mode, kitId),
                     currentTick,
@@ -143,6 +153,10 @@ public final class QueueService {
 
     public void closeIntake() {
         intakeClosed.set(true);
+    }
+
+    public boolean hasEventPlayers() {
+        return playerAvailabilityService.hasEventPlayers();
     }
 
     public long activeTicketCount() {

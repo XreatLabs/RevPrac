@@ -6,6 +6,7 @@ import io.github.xreatlabz.revprac.adapters.paper.arenas.PaperArenaRegistryFiles
 import io.github.xreatlabz.revprac.adapters.paper.arenas.PaperArenaResetAdapter;
 import io.github.xreatlabz.revprac.adapters.paper.commands.RevPracAdminCommand;
 import io.github.xreatlabz.revprac.adapters.paper.commands.RevPracDuelCommand;
+import io.github.xreatlabz.revprac.adapters.paper.commands.RevPracEventCommand;
 import io.github.xreatlabz.revprac.adapters.paper.commands.RevPracQueueCommand;
 import io.github.xreatlabz.revprac.adapters.paper.commands.RevPracRecordsCommand;
 import io.github.xreatlabz.revprac.adapters.paper.commands.RevPracStatsCommand;
@@ -13,17 +14,16 @@ import io.github.xreatlabz.revprac.adapters.paper.events.PaperMatchEventBridge;
 import io.github.xreatlabz.revprac.adapters.paper.integrations.PaperIntegrationProbe;
 import io.github.xreatlabz.revprac.adapters.paper.kits.PaperKitLoadoutAdapter;
 import io.github.xreatlabz.revprac.adapters.paper.kits.PaperKitRegistryFiles;
+import io.github.xreatlabz.revprac.adapters.paper.matches.PaperKitRulesListener;
 import io.github.xreatlabz.revprac.adapters.paper.matches.PaperMatchLifecycleListener;
 import io.github.xreatlabz.revprac.adapters.paper.matches.PaperMatchPlayerAdapter;
-import io.github.xreatlabz.revprac.adapters.paper.matches.PaperPostMatchSummaryPort;
 import io.github.xreatlabz.revprac.adapters.paper.matches.PaperMatchTicker;
-import io.github.xreatlabz.revprac.adapters.paper.queues.PaperQueueLifecycleListener;
-import io.github.xreatlabz.revprac.adapters.paper.queues.PaperQueueTicker;
+import io.github.xreatlabz.revprac.adapters.paper.matches.PaperPostMatchSummaryPort;
 import io.github.xreatlabz.revprac.adapters.paper.players.PaperPlayerRecordTransferFiles;
 import io.github.xreatlabz.revprac.adapters.paper.players.PaperPlayerSessionListener;
 import io.github.xreatlabz.revprac.adapters.paper.players.PaperPlayerStateAdapter;
-import io.github.xreatlabz.revprac.adapters.storage.jdbc.JdbcStorageFactory;
-import io.github.xreatlabz.revprac.adapters.storage.jdbc.JdbcStorageRuntime;
+import io.github.xreatlabz.revprac.adapters.paper.queues.PaperQueueLifecycleListener;
+import io.github.xreatlabz.revprac.adapters.paper.queues.PaperQueueTicker;
 import io.github.xreatlabz.revprac.adapters.storage.InMemoryArenaRegistryRepository;
 import io.github.xreatlabz.revprac.adapters.storage.InMemoryDuelRequestRepository;
 import io.github.xreatlabz.revprac.adapters.storage.InMemoryKitRegistryRepository;
@@ -37,51 +37,58 @@ import io.github.xreatlabz.revprac.adapters.storage.RecoveryMatchRepository;
 import io.github.xreatlabz.revprac.adapters.storage.RecoveryPendingRestorationRepository;
 import io.github.xreatlabz.revprac.adapters.storage.RecoveryPlayerSessionRepository;
 import io.github.xreatlabz.revprac.adapters.storage.RecoveryQueueTicketRepository;
+import io.github.xreatlabz.revprac.adapters.storage.jdbc.JdbcStorageFactory;
+import io.github.xreatlabz.revprac.adapters.storage.jdbc.JdbcStorageRuntime;
 import io.github.xreatlabz.revprac.application.arenas.ArenaRegistryService;
-import io.github.xreatlabz.revprac.application.players.PlayerSessionService;
-import io.github.xreatlabz.revprac.application.players.PlayerDirectoryService;
-import io.github.xreatlabz.revprac.application.players.PlayerRecordQueryService;
-import io.github.xreatlabz.revprac.application.players.PlayerRecordTransferService;
-import io.github.xreatlabz.revprac.application.players.PlayerProfileService;
 import io.github.xreatlabz.revprac.application.config.LoadValidatedConfigService;
 import io.github.xreatlabz.revprac.application.config.QueueConfig;
 import io.github.xreatlabz.revprac.application.config.RevPracConfig;
 import io.github.xreatlabz.revprac.application.kits.KitRegistryService;
 import io.github.xreatlabz.revprac.application.matches.DuelRequestService;
+import io.github.xreatlabz.revprac.application.matches.EventFightService;
 import io.github.xreatlabz.revprac.application.matches.MatchLifecycleService;
-import io.github.xreatlabz.revprac.application.matches.PostMatchSummaryService;
 import io.github.xreatlabz.revprac.application.matches.MatchSettlementService;
+import io.github.xreatlabz.revprac.application.matches.PostMatchSummaryService;
 import io.github.xreatlabz.revprac.application.matches.RematchService;
 import io.github.xreatlabz.revprac.application.operations.MatchEventAuditSink;
 import io.github.xreatlabz.revprac.application.operations.OperationalMetrics;
 import io.github.xreatlabz.revprac.application.operations.StaffOperationsService;
+import io.github.xreatlabz.revprac.application.parties.PartyQueueService;
 import io.github.xreatlabz.revprac.application.parties.PartyService;
+import io.github.xreatlabz.revprac.application.players.PlayerDirectoryService;
+import io.github.xreatlabz.revprac.application.players.PlayerProfileService;
+import io.github.xreatlabz.revprac.application.players.PlayerRecordQueryService;
+import io.github.xreatlabz.revprac.application.players.PlayerRecordTransferService;
+import io.github.xreatlabz.revprac.application.players.PlayerSessionService;
 import io.github.xreatlabz.revprac.application.queues.PlayerAvailabilityService;
 import io.github.xreatlabz.revprac.application.queues.QueueMatchmakingService;
 import io.github.xreatlabz.revprac.application.queues.QueueService;
 import io.github.xreatlabz.revprac.application.ratings.RatingService;
 import io.github.xreatlabz.revprac.application.recovery.RuntimeRecoveryService;
-import io.github.xreatlabz.revprac.application.tournaments.TournamentService;
 import io.github.xreatlabz.revprac.application.result.Err;
 import io.github.xreatlabz.revprac.application.result.Ok;
 import io.github.xreatlabz.revprac.application.result.Problem;
 import io.github.xreatlabz.revprac.application.result.ProblemCategory;
 import io.github.xreatlabz.revprac.application.result.Result;
+import io.github.xreatlabz.revprac.application.tournaments.BracketService;
+import io.github.xreatlabz.revprac.application.tournaments.TournamentService;
 import io.github.xreatlabz.revprac.domain.matches.MatchEvent;
 import io.github.xreatlabz.revprac.domain.matches.MatchRuleset;
+import io.github.xreatlabz.revprac.domain.matches.MatchState;
 import io.github.xreatlabz.revprac.domain.queues.MatchmakingWindowPolicy;
+import io.github.xreatlabz.revprac.ports.lifecycle.LifecycleReporter;
 import io.github.xreatlabz.revprac.ports.matches.DuelRequestRepository;
 import io.github.xreatlabz.revprac.ports.matches.MatchRepository;
-import io.github.xreatlabz.revprac.ports.lifecycle.LifecycleReporter;
 import io.github.xreatlabz.revprac.ports.players.PendingRestorationRepository;
 import io.github.xreatlabz.revprac.ports.players.PlayerSessionRepository;
 import io.github.xreatlabz.revprac.ports.queues.QueueTicketRepository;
 import io.github.xreatlabz.revprac.ports.recovery.RuntimeRecoveryRepository;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
-import java.nio.file.Path;
-import java.util.function.Consumer;
 import java.util.Objects;
+import java.util.function.Consumer;
+import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class RevPracBootstrap {
@@ -105,6 +112,10 @@ public final class RevPracBootstrap {
         this.postStorageBootstrapHook = Objects.requireNonNull(postStorageBootstrapHook, "postStorageBootstrapHook");
     }
 
+    private static PluginCommand command(JavaPlugin plugin, String name) {
+        return Objects.requireNonNull(plugin.getCommand(name), name + " must be declared in plugin.yml");
+    }
+
     public Result<BootstrapRuntime> enable(JavaPlugin plugin) {
         plugin.saveDefaultConfig();
 
@@ -121,11 +132,13 @@ public final class RevPracBootstrap {
         RevPracConfig config = ((Ok<RevPracConfig>) configResult).value();
         PaperArenaRegistryFiles arenaRegistryFiles = new PaperArenaRegistryFiles(plugin.getDataFolder().toPath());
         PaperKitRegistryFiles kitRegistryFiles = new PaperKitRegistryFiles(plugin.getDataFolder().toPath());
+        var reset = new PaperArenaResetAdapter(plugin.getDataFolder().toPath(), plugin.getServer());
         ArenaRegistryService arenaRegistryService =
-                new ArenaRegistryService(new InMemoryArenaRegistryRepository(), new PaperArenaResetAdapter(plugin.getLogger()));
+                new ArenaRegistryService(new InMemoryArenaRegistryRepository(), reset);
         KitRegistryService kitRegistryService = new KitRegistryService(new InMemoryKitRegistryRepository());
         try {
             arenaRegistryFiles.load().forEach(arenaRegistryService::register);
+            arenaRegistryService.arenas().forEach(reset::recover);
         } catch (RuntimeException exception) {
             Problem problem = new Problem(
                     "registry.invalid",
@@ -273,13 +286,41 @@ public final class RevPracBootstrap {
                     queueConfig);
             RuntimeRecoveryService runtimeRecoveryService = new RuntimeRecoveryService(
                     recoveryRepository,
-                    playerSessionRepository,
                     pendingRestorationRepository,
-                    queueTicketRepository,
-                    matchRepository,
+                    ticket -> {
+                        try {
+                            queueService.resume(ticket, plugin.getServer().getCurrentTick());
+                        } catch (IllegalArgumentException unavailable) {
+                            plugin.getLogger().warning("Dropping invalid queue ticket: " + unavailable.getMessage());
+                            recoveryRepository.deleteQueueTicket(ticket.id());
+                        }
+                    },
+                    match -> {
+                        if (matchRepository.find(match.id()).isPresent()) return;
+                        if (match.state() == MatchState.COMPLETED) {
+                            matchLifecycleService.resume(match);
+                            return;
+                        }
+                        try {
+                            availabilityService.requireAvailableForQueue(match.participants().playerOne());
+                            availabilityService.requireAvailableForQueue(match.participants().playerTwo());
+                            matchLifecycleService.resume(match);
+                        } catch (IllegalArgumentException | IllegalStateException unavailable) {
+                            plugin.getLogger().warning("Abandoning unavailable match " + match.id().value()
+                                    + ": " + unavailable.getMessage());
+                            recoveryRepository.deleteMatch(match.id());
+                        }
+                    },
+                    id -> playerSessionRepository.find(id).isPresent(),
                     playerStateAdapter);
             PartyService partyService = new PartyService(new InMemoryPartyRepository());
             TournamentService tournamentService = new TournamentService(new InMemoryTournamentRepository());
+            var messages = new PaperPostMatchSummaryPort(plugin.getServer());
+            var fights = new EventFightService(arenaRegistryService, playerSessionService, matchPlayerAdapter, messages, matchRuleset);
+            var partyQueue = new PartyQueueService(availabilityService, fights, messages);
+            var bracket = new BracketService(tournamentService, availabilityService, fights, messages, clock);
+            var eventCommands = new RevPracEventCommand(partyService, partyQueue, bracket, fights,
+                    kitRegistryService, availabilityService, messages);
             StaffOperationsService staffOperationsService = new StaffOperationsService(
                     config,
                     arenaRegistryService,
@@ -287,6 +328,8 @@ public final class RevPracBootstrap {
                     duelRequestService,
                     matchLifecycleService,
                     queueService,
+                    partyQueue,
+                    fights,
                     storageRuntime.seasonService(),
                     storageRuntime.auditRepository(),
                     new PaperIntegrationProbe(plugin.getServer().getPluginManager()),
@@ -302,7 +345,7 @@ public final class RevPracBootstrap {
                             runtimeRecoveryService,
                             clock);
             PaperMatchLifecycleListener matchLifecycleListener =
-                    new PaperMatchLifecycleListener(matchLifecycleService, matchRepository, matchPlayerAdapter);
+                    new PaperMatchLifecycleListener(matchLifecycleService, matchRepository, matchPlayerAdapter, plugin, fights);
             PaperQueueLifecycleListener queueLifecycleListener = new PaperQueueLifecycleListener(queueService);
             PaperMatchTicker paperMatchTicker =
                     new PaperMatchTicker(plugin, matchLifecycleService, matchRepository, matchPlayerAdapter);
@@ -311,6 +354,8 @@ public final class RevPracBootstrap {
             plugin.getServer().getPluginManager().registerEvents(playerSessionListener, plugin);
             plugin.getServer().getPluginManager().registerEvents(matchLifecycleListener, plugin);
             plugin.getServer().getPluginManager().registerEvents(queueLifecycleListener, plugin);
+            plugin.getServer().getPluginManager().registerEvents(
+                    new PaperKitRulesListener(matchPlayerAdapter, matchLifecycleListener, reset), plugin);
             runtimeRecoveryService.recoverBootstrapState();
             plugin.getServer().getOnlinePlayers().forEach(playerSessionListener::trackPlayerAfterJoin);
             BootstrapRuntime runtime = new BootstrapRuntime(
@@ -330,21 +375,31 @@ public final class RevPracBootstrap {
                     storageRuntime,
                     staffOperationsService,
                     partyService,
-                    tournamentService);
-            Objects.requireNonNull(plugin.getCommand("revprac"), "revprac command must be declared in plugin.yml")
+                    tournamentService,
+                    fights);
+            command(plugin, "revprac")
                     .setExecutor(new RevPracAdminCommand(runtime, kitLoadoutAdapter));
-            Objects.requireNonNull(plugin.getCommand("duel"), "duel command must be declared in plugin.yml")
+            command(plugin, "duel")
                     .setExecutor(new RevPracDuelCommand(
                             plugin.getServer(), duelRequestService, rematchService, matchLifecycleService));
-            Objects.requireNonNull(plugin.getCommand("queue"), "queue command must be declared in plugin.yml")
+            command(plugin, "queue")
                     .setExecutor(new RevPracQueueCommand(queueService, paperQueueTicker::currentTick));
-            Objects.requireNonNull(plugin.getCommand("stats"), "stats command must be declared in plugin.yml")
+            command(plugin, "stats")
                     .setExecutor(new RevPracStatsCommand(playerRecordQueryService));
-            Objects.requireNonNull(plugin.getCommand("records"), "records command must be declared in plugin.yml")
+            command(plugin, "records")
                     .setExecutor(new RevPracRecordsCommand(
                             playerDirectoryService,
                             playerRecordQueryService,
                             playerRecordTransferService));
+            plugin.getServer().getScheduler().runTaskTimer(plugin, duelRequestService::expirePendingRequests, 20L, 20L);
+            plugin.getServer().getPluginManager().registerEvents(eventCommands, plugin);
+            command(plugin, "party").setExecutor(eventCommands);
+            command(plugin, "tournament").setExecutor(eventCommands);
+            plugin.getServer().getScheduler().runTaskTimer(plugin, fights::tick, 1L, 1L);
+            plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
+                bracket.sweep();
+                partyQueue.sweep();
+            }, 5L, 5L);
             paperQueueTicker.start();
             paperMatchTicker.start();
             if (config.diagnostics().verboseLifecycleLogs()) {

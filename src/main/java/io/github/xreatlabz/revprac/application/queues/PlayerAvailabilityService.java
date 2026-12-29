@@ -8,13 +8,35 @@ import io.github.xreatlabz.revprac.domain.queues.QueueTicketState;
 import io.github.xreatlabz.revprac.ports.matches.DuelRequestRepository;
 import io.github.xreatlabz.revprac.ports.matches.MatchRepository;
 import io.github.xreatlabz.revprac.ports.queues.QueueTicketRepository;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.Objects;
+import java.util.Set;
 
 public final class PlayerAvailabilityService {
 
     private final MatchRepository matchRepository;
     private final DuelRequestRepository duelRequestRepository;
     private final QueueTicketRepository queueTicketRepository;
+
+    private final Set<PlayerId> eventPlayers = new HashSet<>();
+
+    public void reserveForEvent(Collection<PlayerId> players) {
+        players.forEach(this::requireAvailableForQueue);
+        eventPlayers.addAll(players);
+    }
+
+    public void releaseEvent(PlayerId player) {
+        eventPlayers.remove(player);
+    }
+
+    public boolean inEvent(PlayerId player) {
+        return eventPlayers.contains(player);
+    }
+
+    public boolean hasEventPlayers() {
+        return !eventPlayers.isEmpty();
+    }
 
     public PlayerAvailabilityService(
             MatchRepository matchRepository,
@@ -41,7 +63,7 @@ public final class PlayerAvailabilityService {
 
     private void requireAvailable(PlayerId playerId, String role) {
         Objects.requireNonNull(playerId, "playerId");
-        if (hasRetainedMatch(playerId) || hasPendingDuelRequest(playerId) || isQueued(playerId)) {
+        if (inEvent(playerId) || hasRetainedMatch(playerId) || hasPendingDuelRequest(playerId) || isQueued(playerId)) {
             throw new IllegalStateException(role + " is already busy");
         }
     }

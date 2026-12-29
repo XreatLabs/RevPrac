@@ -1,11 +1,13 @@
 package io.github.xreatlabz.revprac.adapters.paper.commands;
 
+import io.github.xreatlabz.revprac.adapters.paper.chat.Chat;
 import io.github.xreatlabz.revprac.application.queues.QueueService;
 import io.github.xreatlabz.revprac.domain.kits.KitId;
 import io.github.xreatlabz.revprac.domain.players.PlayerId;
 import io.github.xreatlabz.revprac.domain.queues.QueueMode;
 import io.github.xreatlabz.revprac.domain.queues.QueueTicket;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.LongSupplier;
 import org.bukkit.command.Command;
@@ -16,7 +18,6 @@ import org.bukkit.entity.Player;
 public final class RevPracQueueCommand implements CommandExecutor {
 
     static final String QUEUE_PERMISSION = "revprac.queue";
-    static final String USAGE = "Usage: /queue join <ranked|unranked> <kit>|leave|status";
 
     private final QueueService queueService;
     private final LongSupplier currentTickSupplier;
@@ -32,18 +33,17 @@ public final class RevPracQueueCommand implements CommandExecutor {
         Objects.requireNonNull(args, "args");
 
         if (!(sender instanceof Player player)) {
-            sender.sendMessage("Only players can use /queue.");
+            Chat.error(sender, "Only players can use /queue.");
             return true;
         }
         if (!player.hasPermission(QUEUE_PERMISSION)) {
-            player.sendMessage("You do not have permission to use this command.");
+            Chat.send(player, "error.permission");
             return true;
         }
 
         try {
             if (args.length == 0) {
-                player.sendMessage(USAGE);
-                return true;
+                return sendUsage(player);
             }
 
             return switch (args[0].toLowerCase(Locale.ROOT)) {
@@ -53,7 +53,7 @@ public final class RevPracQueueCommand implements CommandExecutor {
                 default -> sendUsage(player);
             };
         } catch (IllegalArgumentException | IllegalStateException exception) {
-            player.sendMessage(exception.getMessage());
+            Chat.error(player, exception.getMessage());
             return true;
         }
     }
@@ -72,7 +72,7 @@ public final class RevPracQueueCommand implements CommandExecutor {
                 mode,
                 new KitId(args[2]),
                 currentTickSupplier.getAsLong());
-        player.sendMessage("Joined " + mode.name().toLowerCase(Locale.ROOT) + " queue for kit " + args[2] + ".");
+        showQueue(player, mode, args[2], "queue.joined");
         return true;
     }
 
@@ -81,7 +81,7 @@ public final class RevPracQueueCommand implements CommandExecutor {
             return sendUsage(player);
         }
         queueService.leave(new PlayerId(player.getUniqueId()));
-        player.sendMessage("Left queue.");
+        Chat.send(player, "queue.left");
         return true;
     }
 
@@ -92,20 +92,21 @@ public final class RevPracQueueCommand implements CommandExecutor {
 
         QueueTicket ticket = queueService.ticket(new PlayerId(player.getUniqueId())).orElse(null);
         if (ticket == null) {
-            player.sendMessage("You are not queued.");
+            Chat.send(player, "queue.idle");
             return true;
         }
 
-        player.sendMessage("Queued for "
-                + ticket.key().mode().name().toLowerCase(Locale.ROOT)
-                + " "
-                + ticket.key().kitId().value()
-                + ".");
+        showQueue(player, ticket.key().mode(), ticket.key().kitId().value(), "queue.status");
         return true;
     }
 
+    private static void showQueue(Player player, QueueMode mode, String kit, String key) {
+        Chat.send(player, key, Map.of("mode", Chat.message("queue." + mode.name().toLowerCase(Locale.ROOT)),
+                "kit", kit, "leave", Chat.action("unqueue", "/queue leave")));
+    }
+
     private boolean sendUsage(Player player) {
-        player.sendMessage(USAGE);
+        Chat.usage(player, "/queue join ranked <kit>", "/queue join unranked <kit>", "/queue status", "/queue leave");
         return true;
     }
 

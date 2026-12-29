@@ -1,6 +1,6 @@
 # Building RevPrac
 
-RevPrac uses Gradle 9.5.0, Kotlin DSL, and a Java 21 toolchain. Use the checked-in Gradle wrapper instead of a system Gradle install.
+RevPrac uses Gradle 9.5.1, Kotlin DSL, and a Java 21 toolchain. Use the checked-in Gradle wrapper instead of a system Gradle install.
 
 ## Common Commands
 
@@ -79,7 +79,7 @@ Boundary checks:
 rg -n "import (org\\.bukkit|io\\.papermc\\.paper)" src/main/java/io/github/xreatlabz/revprac/application src/main/java/io/github/xreatlabz/revprac/domain src/main/java/io/github/xreatlabz/revprac/ports
 ```
 
-The import check should return no matches. Arena and kit domain/application logic belongs under `domain.arenas`, `domain.kits`, `application.arenas`, and `application.kits`. Paper YAML files, command parsing, player inventory capture/apply, and reset logging belong under `adapters.paper`.
+The import check should return no matches. Arena and kit domain/application logic belongs under `domain.arenas`, `domain.kits`, `application.arenas`, and `application.kits`. Paper YAML files, command parsing, player inventory capture/apply, and block rollback belong under `adapters.paper`.
 
 Operator-managed registry files are `arenas.yml` and `kits.yml` in the plugin data folder. Bad registry content should fail startup through the existing bootstrap failure path.
 
@@ -163,15 +163,15 @@ For rematch and post-match summary work, run the focused application, command, l
 
 ```bash
 git diff --check
-./gradlew test --tests '*RematchServiceTest' --tests '*PostMatchSummaryServiceTest' --tests '*RevPracDuelCommandTest'
+./gradlew test --tests '*RematchServiceTest' --tests '*PostMatchSummaryServiceTest' --tests '*PaperPostMatchSummaryPortTest' --tests '*RevPracDuelCommandTest'
 ./gradlew test --tests '*MatchLifecycleServiceTest' --tests '*MatchSettlementServiceTest' --tests '*RevPracPluginPhase6Test'
 ```
 
 Boundary checks:
 
 ```bash
-rg -n "import (org\\.bukkit|io\\.papermc\\.paper)" src/main/java/io/github/xreatlabz/revprac/application/matches src/main/java/io/github/xreatlabz/revprac/application/ratings src/main/java/io/github/xreatlabz/revprac/ports/matches
-rg -n "rematch|PostMatchSummary|rating=|result=win|result=loss|result=draw" src/main/java src/test/java
+rg -n "import (org\\.bukkit|io\\.papermc\\.paper|net\\.kyori\\.adventure)" src/main/java/io/github/xreatlabz/revprac/application/matches src/main/java/io/github/xreatlabz/revprac/application/ratings src/main/java/io/github/xreatlabz/revprac/ports/matches
+rg -n "rematch|PostMatchSummary|MatchMessage|Chat.action" src/main/java src/test/java
 ```
 
 The import check should return no matches in `application.matches`, `application.ratings`, or `ports.matches`. Rematch must reuse the current history/replay boundary instead of adding new command-side business logic, and post-match summaries must remain best-effort after successful teardown only.
@@ -197,17 +197,37 @@ For staff operations, safe registry reload, integration probes, audit, metrics, 
 
 Safe partial reload is registry-only: `/revprac reload registries` reloads arena and kit YAML after validation and refuses to run while queue tickets, matches, or arena reservations are active. Public plugin events are versioned through `RevPracMatchEvent.CONTRACT_VERSION`.
 
-## Phase 8 Hardening Base
+## Phase 8 Hardening and Scale
 
-For the initial hardening base, party domain, and tournament domain, run:
+For parties, tournaments and event fights, run:
 
 ```bash
-./gradlew test --tests '*PartyTest' --tests '*PartyServiceTest' --tests '*InMemoryPartyRepositoryTest'
+./gradlew test --tests '*EventFightServiceTest' --tests '*PartyTest' --tests '*PartyServiceTest' --tests '*InMemoryPartyRepositoryTest'
 ./gradlew test --tests '*TournamentTest' --tests '*TournamentServiceTest' --tests '*InMemoryTournamentRepositoryTest'
 ./gradlew test --tests '*RevPracAdminCommandTest' --tests '*JdbcStorageFactoryTest'
 ```
 
-Phase 8 currently provides staff-controlled season rollover, durable audit rows, lightweight metrics, minimal in-memory party membership, and minimal in-memory tournament lifecycle services. Rich party matchmaking, tournament commands, load-test harnesses, and physical PostgreSQL partitioning are future expansion points.
+## Message customization
+
+Run `./gradlew test --tests '*MessagesTest' --tests '*RevPrac*CommandTest' --tests '*PaperPostMatchSummaryPortTest'` to check template loading, invalid edits, permissions, formatting and action targets. Keep the placeholders for each entry in the bundled `messages.yml` in sync with values supplied by Paper. Command examples under `usage` are keyed by the fixed command words joined with dashes.
+
+## Live multiplayer scenarios
+
+From the repository root, run the build and smoke commands above first. Use Java 21 on PATH, Node 22.14+ with npm, and Docker for the optional PostgreSQL run. The smoke check obtains Paper and prepares the temporary server. Each scenario copies those binaries into a fresh directory under `build/`, binds only to loopback and uses offline test accounts. Do not point these scripts at a shared server. Keep only one plugin JAR in `build/libs/` plus optional sources.
+
+```bash
+npm ci --prefix scripts/scenarios
+node scripts/scenarios/play.mjs
+node scripts/scenarios/recovery.mjs
+node scripts/scenarios/load.mjs
+./scripts/scenarios/postgres.sh
+```
+
+- The four-client play test sets up arenas and kits through commands, customizes a duel invitation, verifies a rejected edit keeps the working messages, restores defaults during the pending duel, fights with swords and checks armor, effects, inventory restoration, concurrent matchmaking, ratings, history, record transfer, disconnects, team play, a bracket and staff commands. PostgreSQL runs the same scenario against a disposable PostgreSQL 16 container.
+- The recovery test checks building rules, kills only its own disposable server process during a fight, then verifies rollback, restored snapshots, resumed queue and match, stats, request expiry and timeout.
+- Load uses six pairs by default, a separate operator and three waves of ranked matches. Set `PAIRS=8 PROFILE=1` to run 16 fighters with a Java Flight Recorder profile. The matchmaking window can delay a pair by ten seconds after ratings diverge. Check `scenario.log` for Paper's `mspt` samples and use `jfr summary <directory>/server.jfr` for a recording. Timings include client and command delays. They are local observations, not capacity guarantees.
+- Set `VERBOSE=1` for chat and `SCENARIO_PORT` to change the default port 25748. Scenarios shorten match and request timers. The generated worlds, logs and local databases stay under the printed directory until removed or cleaned by Gradle.
+- The gameplay suite supplements CI. See [the live verification report](VERIFICATION.md) for results.
 
 ## Dependency Updates
 

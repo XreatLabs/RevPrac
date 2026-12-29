@@ -1,0 +1,345 @@
+# RevPrac • Edit this file, then use /revprac reload messages.
+# Omitted keys inherit the bundled English text. Use '' to hide a message.
+# Keep values quoted. Use closed MiniMessage color, gradient and decoration tags.
+# Move or omit {placeholders} within their own messages. Shared tokens work everywhere.
+# Values from players are literal. Buttons and suggestions keep their original commands.
+theme:
+  accent: '#55E5DB'
+  light: '#F2F6FF'
+  quiet: '#B3C2D7'
+  highlight: '#FFD375'
+  good: '#87EB99'
+  bad: '#FF8989'
+
+shared:
+  prefix: '<bold><accent>Rev</accent><light>Prac</light></bold><quiet>  ›  </quiet>'
+  dot: '<quiet>  •  </quiet>'
+  row: '<newline>  '
+  ok: '<good>✓ </good>'
+  info: '<accent>› </accent>'
+  warn: '<bad>! </bad>'
+
+common:
+  time: '<quiet>{time}</quiet>'
+  time-hover: '<light>{iso}</light>'
+  offline: 'Offline'
+  roster: '<light>{names}</light>'
+  more: '<accent> +{count}</accent>'
+
+button:
+  hover: '<light>{command}</light>'
+  accept: '<good><bold>[Accept]</bold></good>'
+  decline: '<bad><bold>[Decline]</bold></bad>'
+  cancel: '<bad><bold>[Cancel]</bold></bad>'
+  join: '<good><bold>[Join]</bold></good>'
+  unqueue: '<bad><bold>[Leave]</bold></bad>'
+  leave: '<highlight><bold>[Leave]</bold></highlight>'
+  rematch: '<accent><bold>[Rematch]</bold></accent>'
+  stats: '<highlight><bold>[Stats]</bold></highlight>'
+  previous: '<accent><bold>[Previous]</bold></accent>'
+  next: '<accent><bold>[Next]</bold></accent>'
+
+duel:
+  request: '<accent>Duel request</accent>'
+  rematch: '<accent>Rematch</accent>'
+  invite: |-
+    {prefix}{title}
+      <highlight>{player}</highlight><light> challenged you</light>{dot}<quiet>{seconds}s</quiet>
+      <quiet>Kit </quiet><light>{kit}</light>{dot}<quiet>Arena </quiet><light>{arena}</light>
+      {accept}  {decline}
+  sent: '{ok}<light>Sent duel request to </light><highlight>{player}</highlight>{dot}{cancel}'
+  accepted: '{ok}<light>Accepted duel from {player}.</light>'
+  declined: '{ok}<light>Declined duel from {player}.</light>'
+  declined-by: '{info}<light>{player} declined your duel.</light>'
+  cancelled: '{ok}<light>Cancelled duel with {player}.</light>'
+  cancelled-by: '{info}<light>{player} cancelled the duel request.</light>'
+  spectating: '<accent>Spectating </accent><light>{player}</light>{dot}{leave}'
+  stopped: '{ok}<light>Stopped spectating.</light>'
+  forfeit: '{ok}<light>Forfeited duel.</light>'
+
+queue:
+  joined: |-
+    {prefix}<accent>Matchmaking</accent>
+      <light>Joined {mode} </light><highlight>{kit}</highlight>{dot}{leave}
+  status: |-
+    {prefix}<accent>Matchmaking</accent>
+      <light>Queued for {mode} </light><highlight>{kit}</highlight>{dot}{leave}
+  ranked: 'ranked'
+  unranked: 'unranked'
+  left: '{ok}<light>Left queue.</light>'
+  idle: '{info}<light>You’re not in a queue. Use /queue to get started.</light>'
+
+mode:
+  direct_duel: 'Duel'
+  queue_ranked: 'Ranked'
+  queue_unranked: 'Unranked'
+reason:
+  win: 'Knockout'
+  forfeit: 'Forfeit'
+  timeout: 'Time limit'
+  shutdown: 'Server stopped'
+
+match:
+  countdown: '<light>Fight starts in </light><highlight><bold>{seconds}s</bold></highlight>'
+  start-bar: '<good><bold>Fight!</bold></good>'
+  start: '<good><bold>» Fight!</bold></good>'
+  win: '<good><bold>Victory</bold></good>'
+  loss: '<bad><bold>Defeat</bold></bad>'
+  draw: '<highlight><bold>Draw</bold></highlight>'
+  offline: 'Offline player'
+  summary: |-
+    {result}<quiet> vs </quiet><light>{opponent}</light>
+      <accent>{mode}</accent>{dot}<highlight>{kit}</highlight>{reason}{rating}
+      {rematch}{stats}
+  reason: '{dot}<quiet>{reason}</quiet>'
+  rating: '{row}<quiet>Rating </quiet><light>{rating}</light>{change}'
+  gain: '<good> ({delta})</good>'
+  loss-points: '<bad> ({delta})</bad>'
+  rematch: '{button}  '
+  team: '{info}<light>Team {team}{dot}{arena}{dot}{kit}</light>'
+  party: '{result}{dot}<light>Party match</light>'
+
+records:
+  player: '{dot}{name}'
+  identity: '<highlight>{name}</highlight>'
+  identity-hover: '<light>{label}</light>'
+  exported: |-
+    {ok}<light>Exported records for </light>{player}<light>.</light>
+      <quiet>{path}</quiet>
+  imported: |-
+    {ok}<light>Imported records for </light>{player}<light>.</light>
+      <quiet>{path}</quiet>
+  stats: |-
+    {prefix}<accent>Stats</accent>{player}
+      {kit}{rating}
+      <quiet>Played </quiet><light>{played}</light>{dot}<good>Wins {wins}</good>{dot}<bad>Losses {losses}</bad>
+  kit: '<highlight>{name}</highlight>'
+  kit-hover: '<light>{id}</light>'
+  rating: '{dot}<quiet>Rating </quiet><light>{rating}</light>'
+  history: '{prefix}<accent>Match history</accent>{player}'
+  empty: '{row}<quiet>No matches this season.</quiet>'
+  end: '{row}<quiet>No more matches on this page.</quiet>'
+  win: '<good>Win</good>'
+  loss: '<bad>Loss</bad>'
+  draw: '<highlight>Draw</highlight>'
+  entry: '{row}{result}<quiet> vs </quiet><light>{opponent}</light>{dot}<accent>{kit}</accent>{dot}<quiet>{mode}</quiet>'
+  details: '{time}{dot}<light>{reason}</light>'
+  console-entry: '{entry}{dot}{details}'
+  page: '{row}<quiet>Page </quiet><light>{page}</light>'
+  navigation: '{dot}{button}'
+
+party:
+  created: '{ok}<light>Party created. Use /party invite <player>.</light>'
+  invite: |-
+    {prefix}<accent>Party invite</accent>
+      <highlight>{player}</highlight><light> invited you </light>{join}
+  invited: '{ok}<light>Invited {player}.</light>'
+  joined: '{ok}<light>Joined party led by {leader}.</light>'
+  member-joined: '{info}<light>{player} joined your party.</light>'
+  member-left: '{info}<light>{player} left the party.</light>'
+  promoted: '{info}<light>{player} left the party. {leader} now leads.</light>'
+  left: '{ok}<light>Left party.</light>'
+  disbanded: '{ok}<light>Party disbanded.</light>'
+  closed: '{info}<light>Your party was disbanded.</light>'
+  queued: '{info}<light>Party queued for {kit}.</light>'
+  dequeued: '{info}<light>Party left queue.</light>'
+  forfeit: '{ok}<light>Forfeited party fight.</light>'
+  status: |-
+    {prefix}<accent>Party</accent>
+      <quiet>Leader </quiet><light>{leader}</light>{dot}<quiet>Players </quiet><light>{count}</light>
+      {roster}
+
+tournament:
+  title: 'Tournament'
+  opened: 'Opened tournament'
+  registered: 'Registered'
+  draft: 'Draft'
+  open: 'Registration open'
+  started: 'In progress'
+  completed: 'Completed'
+  status: |-
+    {prefix}<accent>{title}</accent>
+      <highlight>{name}</highlight>{dot}<light>{state}</light>
+      <quiet>Kit </quiet><light>{kit}</light>{dot}<quiet>Players </quiet><light>{count}/{capacity}</light>
+  round: '{row}<quiet>Round  </quiet>{players}'
+  advancing: '{row}<good>Through  </good>{players}'
+  champion: '{row}<good>Winner  </good><highlight>{player}</highlight>'
+  signup: '{row}{join}'
+  start: '{ok}<light>Started bracket.</light>'
+  cancelled: '{ok}<light>Cancelled tournament.</light>'
+  left: '{ok}<light>Left tournament.</light>'
+  announced: '{info}<light>Tournament started: {name}</light>'
+  winner: '{info}<light>Tournament winner: </light><highlight>{player}</highlight>'
+  draw: '{info}<light>Draw. Replaying the pairing.</light>'
+  advances: '{info}<light>{player} advances.</light>'
+  closed: '{info}<light>Tournament closed.</light>'
+
+admin:
+  messages-reloaded: '{ok}<light>Reloaded messages.yml.</light>'
+  messages-invalid: '{warn}<bad>Could not load messages.yml. Check the console. Previous messages are still active.</bad>'
+  arena: '{ok}<light>Saved arena {arena}.</light>'
+  spawn: '{ok}<light>Saved spawn {side} for {arena}.</light>'
+  kit: '{ok}<light>Saved kit {kit}.</light>'
+  flags: '{info}<light>Flags: build, ranked, hunger, no-regen.</light>'
+  status: |-
+    {prefix}<accent>Server status</accent>
+      <quiet>Season </quiet><light>{season}</light>{dot}<quiet>Storage </quiet><light>{storage}</light>
+      <quiet>Arenas </quiet><light>{arenas}</light>{dot}<quiet>Kits </quiet><light>{kits}</light>{dot}<quiet>Reserved </quiet><light>{reserved}</light>
+      <quiet>Queued </quiet><light>{queued}</light>{dot}<quiet>Matches </quiet><light>{matches}</light>{dot}<quiet>Requests </quiet><light>{requests}</light>
+      <quiet>Events </quiet><light>{events}</light>
+  metrics: |-
+    {prefix}<accent>Match metrics</accent>
+      <quiet>Events </quiet><light>{events}</light>{dot}<quiet>Duel requests </quiet><light>{requests}</light>
+      <quiet>Completed </quiet><light>{completed}</light>{dot}<quiet>Cleaned up </quiet><light>{cleaned}</light>
+  integrations: '{prefix}<accent>Integrations</accent>'
+  integration: '{row}<light>{plugin}</light>{dot}<quiet>{type}</quiet>{dot}{status}'
+  detected: '<good>Detected</good>'
+  missing: '<highlight>Missing</highlight>'
+  audit-empty: '{info}<light>No staff actions recorded yet.</light>'
+  audit: '{prefix}<accent>Recent staff actions</accent>'
+  audit-entry: '<accent>{action}</accent><light> by {actor}</light>{dot}{time}'
+  reloaded: |-
+    {prefix}<accent>Registries reloaded</accent>
+      <quiet>Arenas </quiet><light>{arenas}</light>{dot}<quiet>Kits </quiet><light>{kits}</light>
+  seasons: '{prefix}<accent>Seasons</accent>'
+  season: '{row}<light>{season}</light>{active}'
+  active: '<good>  •  Active</good>'
+  created: '{ok}<light>Created season {season}.</light>'
+  activated: '{ok}<light>Activated season {season}.</light>'
+
+help:
+  title: '{prefix}<accent>Command help</accent>'
+  hover: '<accent>Click to fill in chat</accent>'
+
+usage:
+  duel: '{row}<light>/duel <player> <arena> <kit></light>'
+  duel-accept: '{row}<light>/duel accept <player></light>'
+  duel-cancel: '{row}<light>/duel cancel <player></light>'
+  duel-deny: '{row}<light>/duel deny <player></light>'
+  duel-forfeit: '{row}<light>/duel forfeit</light>'
+  duel-leave: '{row}<light>/duel leave</light>'
+  duel-rematch: '{row}<light>/duel rematch <player></light>'
+  duel-request: '{row}<light>/duel request <player> <arena> <kit></light>'
+  duel-spectate: '{row}<light>/duel spectate <player></light>'
+  party-create: '{row}<light>/party create</light>'
+  party-dequeue: '{row}<light>/party dequeue</light>'
+  party-disband: '{row}<light>/party disband</light>'
+  party-forfeit: '{row}<light>/party forfeit</light>'
+  party-invite: '{row}<light>/party invite <player></light>'
+  party-join: '{row}<light>/party join <leader></light>'
+  party-leave: '{row}<light>/party leave</light>'
+  party-queue: '{row}<light>/party queue <kit></light>'
+  party-status: '{row}<light>/party status</light>'
+  queue-join-ranked: '{row}<light>/queue join ranked <kit></light>'
+  queue-join-unranked: '{row}<light>/queue join unranked <kit></light>'
+  queue-leave: '{row}<light>/queue leave</light>'
+  queue-status: '{row}<light>/queue status</light>'
+  records-export: '{row}<light>/records export <player></light>'
+  records-history: '{row}<light>/records history <player> [page]</light>'
+  records-import: '{row}<light>/records import <file></light>'
+  records-summary: '{row}<light>/records summary <player> <kit></light>'
+  revprac-arena-create: '{row}<light>/revprac arena create <id> <radius></light>'
+  revprac-arena-setspawn: '{row}<light>/revprac arena setspawn <id> <1|2></light>'
+  revprac-audit: '{row}<light>/revprac audit [limit]</light>'
+  revprac-integrations: '{row}<light>/revprac integrations</light>'
+  revprac-kit-save: '{row}<light>/revprac kit save <id> [flags]</light>'
+  revprac-metrics: '{row}<light>/revprac metrics</light>'
+  revprac-reload-messages: '{row}<light>/revprac reload messages</light>'
+  revprac-reload-registries: '{row}<light>/revprac reload registries</light>'
+  revprac-season-activate: '{row}<light>/revprac season activate <id></light>'
+  revprac-season-create: '{row}<light>/revprac season create <id></light>'
+  revprac-season-list: '{row}<light>/revprac season list</light>'
+  revprac-status: '{row}<light>/revprac status</light>'
+  stats-history: '{row}<light>/stats history [page]</light>'
+  stats-summary: '{row}<light>/stats summary <kit></light>'
+  tournament-cancel: '{row}<light>/tournament cancel</light>'
+  tournament-create: '{row}<light>/tournament create <name> <kit> <capacity></light>'
+  tournament-join: '{row}<light>/tournament join</light>'
+  tournament-leave: '{row}<light>/tournament leave</light>'
+  tournament-start: '{row}<light>/tournament start</light>'
+  tournament-status: '{row}<light>/tournament status</light>'
+
+# Each gameplay error can be translated individually. {detail} is literal diagnostic text.
+error:
+  permission: '{warn}<bad>You do not have permission to use this command.</bad>'
+  invalid-id: '{warn}<bad>Use 1–63 letters, numbers, dashes or underscores. Start with a letter or number.</bad>'
+  spawn-outside: '{warn}<bad>Stand inside the arena before saving this spawn.</bad>'
+  fallback: '{warn}<bad>{detail}</bad>'
+  unknown: '{warn}<bad>Something went wrong. Please try again.</bad>'
+  not-queued: '{warn}<bad>You’re not in a queue.</bad>'
+  not-playing: '{warn}<bad>You’re not in a match.</bad>'
+  no-match: '{warn}<bad>That player has no active match.</bad>'
+  wait-spectate: '{warn}<bad>Wait for the fight to start before spectating.</bad>'
+  self-duel: '{warn}<bad>Choose another player to duel.</bad>'
+  no-request: '{warn}<bad>No pending duel found. Ask for a new challenge.</bad>'
+  no-rematch: '{warn}<bad>No recent match together. Send a new duel request.</bad>'
+  duplicate-request: '{warn}<bad>You already have a pending duel together.</bad>'
+  busy: '{warn}<bad>You’re busy. Finish your current match, request or queue first.</bad>'
+  target-busy: '{warn}<bad>That player is busy. Try again later.</bad>'
+  in-party: '{warn}<bad>Leave your current party with /party leave first.</bad>'
+  too-few: '{warn}<bad>Register at least two players before starting.</bad>'
+  season-busy: '{warn}<bad>Finish all matches, leave queues and resolve pending duels before switching seasons.</bad>'
+  stats: '{warn}<bad>Stats are unavailable. Please try again later.</bad>'
+  reload-busy: '{warn}<bad>Finish all matches and clear queues and reservations before reloading.</bad>'
+  capacity: '{warn}<bad>Choose a capacity from 2 to 128.</bad>'
+  capacity-number: '{warn}<bad>Capacity must be an integer.</bad>'
+  existing-tournament: '{warn}<bad>A tournament already exists.</bad>'
+  invite-first: '{warn}<bad>Ask the leader for a party invite first.</bad>'
+  spawn-busy: '{warn}<bad>Cannot edit spawns during a match.</bad>'
+  spawn-side: '{warn}<bad>Choose spawn 1 or 2.</bad>'
+  export: '{warn}<bad>Failed to export player records.</bad>'
+  save-arenas: '{warn}<bad>Failed to save arenas.yml.</bad>'
+  save-kits: '{warn}<bad>Failed to save kits.yml.</bad>'
+  flags: '{warn}<bad>Kit options: build ranked hunger no-regen.</bad>'
+  leader-offline: '{warn}<bad>Leader offline.</bad>'
+  audit-limit: '{warn}<bad>Limit must be an integer from 1 to 100.</bad>'
+  no-party: '{warn}<bad>No party yet. Use /party create to start one.</bad>'
+  no-tournament: '{warn}<bad>No tournament is open right now.</bad>'
+  no-party-fight: '{warn}<bad>Not in a party fight.</bad>'
+  not-registered: '{warn}<bad>Not registered.</bad>'
+  staff-only: '{warn}<bad>Only staff can manage tournaments.</bad>'
+  leader-only: '{warn}<bad>Only the party leader can do that.</bad>'
+  party-busy: '{warn}<bad>Party is busy.</bad>'
+  party-not-queued: '{warn}<bad>Party is not queued.</bad>'
+  players-only: '{warn}<bad>Players only.</bad>'
+  radius: '{warn}<bad>Radius must be an integer from 1 to 256.</bad>'
+  small-team: '{warn}<bad>Team fights require at least two players.</bad>'
+  invite-failed: '{warn}<bad>That player is offline or already in a party.</bad>'
+  arena: '{warn}<bad>Unknown arena.</bad>'
+  kit: '{warn}<bad>Unknown kit.</bad>'
+  not-spectating: '{warn}<bad>You are not spectating.</bad>'
+  import-name: '{warn}<bad>Import file must be a simple .yml filename.</bad>'
+  full: '{warn}<bad>The tournament is full.</bad>'
+  already-registered: '{warn}<bad>You’re already registered.</bad>'
+  registration-closed: '{warn}<bad>Registration is closed.</bad>'
+  spectate-self: '{warn}<bad>You can’t spectate your own match.</bad>'
+  already-queued: '{warn}<bad>You’re already queued. Use /queue leave first.</bad>'
+  offline: '{warn}<bad>That player is offline.</bad>'
+  queue-closed: '{warn}<bad>Queueing is currently unavailable.</bad>'
+  duel-closed: '{warn}<bad>Duel requests are currently unavailable.</bad>'
+  match-closed: '{warn}<bad>Matches are currently unavailable.</bad>'
+  finished: '{warn}<bad>This match has already ended.</bad>'
+  roster: '{warn}<bad>Some players are unavailable.</bad>'
+  staff: '{warn}<bad>Staff tools are currently unavailable.</bad>'
+  season-name: '{warn}<bad>Enter a season name.</bad>'
+  season-load: '{warn}<bad>Failed to load seasons.</bad>'
+  season-current: '{warn}<bad>Failed to load active season.</bad>'
+  ranked-disabled: '{warn}<bad>Ranked play is disabled for {kit}. Try /queue join unranked {kit}.</bad>'
+  unknown-kit: '{warn}<bad>Unknown kit: {kit}.</bad>'
+  unknown-arena: '{warn}<bad>Unknown arena: {arena}.</bad>'
+  arena-exists: '{warn}<bad>Arena already exists: {arena}.</bad>'
+  arena-disabled: '{warn}<bad>Arena is disabled: {arena}.</bad>'
+  arena-reset: '{warn}<bad>Arena is resetting: {arena}.</bad>'
+  arena-reserved: '{warn}<bad>Arena is already reserved: {arena}.</bad>'
+  blocked: '{warn}<bad>Blocked spawn in {arena}.</bad>'
+  kit-exists: '{warn}<bad>Kit already exists: {kit}.</bad>'
+  player-missing: '{warn}<bad>Player not found: {player}.</bad>'
+  unknown-player: '{warn}<bad>Unknown player: {player}.</bad>'
+  ambiguous: '{warn}<bad>Player name is ambiguous; use UUID: {player}.</bad>'
+  command: '{warn}<bad>Only players can use {command}.</bad>'
+  page: '{warn}<bad>Choose a page from 1 to {max}.</bad>'
+  unknown-season: '{warn}<bad>Unknown season: {season}.</bad>'
+  season-create: '{warn}<bad>Failed to create season {season}.</bad>'
+  season-activate: '{warn}<bad>Failed to activate season {season}.</bad>'
+  import: '{warn}<bad>Import file is invalid: {detail}.</bad>'
+  load: '{warn}<bad>Failed to load {file}.</bad>'

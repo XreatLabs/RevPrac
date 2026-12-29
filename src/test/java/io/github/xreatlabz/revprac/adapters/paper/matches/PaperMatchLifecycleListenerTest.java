@@ -74,7 +74,7 @@ final class PaperMatchLifecycleListenerTest {
         harness.startAndActivateMatch();
         PaperMatchLifecycleListener listener =
                 new PaperMatchLifecycleListener(
-                        harness.matchLifecycleService, harness.matchRepository, harness.matchPlayerAdapter);
+                        harness.matchLifecycleService, harness.matchRepository, harness.matchPlayerAdapter, harness.plugin, null);
         PlayerDeathEvent deathEvent = new PlayerDeathEvent(
                 harness.requester(),
                 damageSource(),
@@ -83,6 +83,9 @@ final class PaperMatchLifecycleListenerTest {
                 "requester fell");
 
         listener.onPlayerDeath(deathEvent);
+        assertTrue(deathEvent.isCancelled());
+        assertFalse(harness.matchRepository.findAll().isEmpty());
+        harness.server.getScheduler().performOneTick();
 
         assertTrue(harness.matchRepository.findAll().isEmpty(), "death should complete and tear down the active match");
         assertEquals(PlayerContext.LOBBY, harness.sessionRepository.find(harness.targetId()).orElseThrow().context());
@@ -97,7 +100,7 @@ final class PaperMatchLifecycleListenerTest {
         PlayerMock bystander = harness.server.addPlayer("bystander");
         PaperMatchLifecycleListener listener =
                 new PaperMatchLifecycleListener(
-                        harness.matchLifecycleService, harness.matchRepository, harness.matchPlayerAdapter);
+                        harness.matchLifecycleService, harness.matchRepository, harness.matchPlayerAdapter, harness.plugin, null);
         PlayerDeathEvent deathEvent = new PlayerDeathEvent(
                 bystander,
                 damageSource(),
@@ -118,7 +121,7 @@ final class PaperMatchLifecycleListenerTest {
         harness.startAndActivateMatch();
         PaperMatchLifecycleListener matchListener =
                 new PaperMatchLifecycleListener(
-                        harness.matchLifecycleService, harness.matchRepository, harness.matchPlayerAdapter);
+                        harness.matchLifecycleService, harness.matchRepository, harness.matchPlayerAdapter, harness.plugin, null);
         PaperPlayerSessionListener sessionListener =
                 new PaperPlayerSessionListener(harness.plugin, harness.playerSessionService);
         PlayerQuitEvent event = new PlayerQuitEvent(harness.requester(), Component.text("quit"));
@@ -142,7 +145,7 @@ final class PaperMatchLifecycleListenerTest {
         harness.startCountdownMatch();
         PaperMatchLifecycleListener listener =
                 new PaperMatchLifecycleListener(
-                        harness.matchLifecycleService, harness.matchRepository, harness.matchPlayerAdapter);
+                        harness.matchLifecycleService, harness.matchRepository, harness.matchPlayerAdapter, harness.plugin, null);
 
         Location from = harness.requester().getLocation().clone();
         Location to = from.clone().add(1.0d, 0.0d, 0.0d);
@@ -187,7 +190,7 @@ final class PaperMatchLifecycleListenerTest {
         PlayerMock bystander = harness.server.addPlayer("bystander");
         PaperMatchLifecycleListener listener =
                 new PaperMatchLifecycleListener(
-                        harness.matchLifecycleService, harness.matchRepository, harness.matchPlayerAdapter);
+                        harness.matchLifecycleService, harness.matchRepository, harness.matchPlayerAdapter, harness.plugin, null);
 
         PlayerMoveEvent moveEvent = new PlayerMoveEvent(
                 bystander,
@@ -200,6 +203,51 @@ final class PaperMatchLifecycleListenerTest {
 
         assertFalse(moveEvent.isCancelled());
         assertFalse(damageEvent.isCancelled());
+    }
+
+    @Test
+    void countdownDamageAndThirdPartyHitsAreRejected() {
+        Harness h = new Harness();
+        h.startCountdownMatch();
+        var listener = new PaperMatchLifecycleListener(
+                h.matchLifecycleService, h.matchRepository, h.matchPlayerAdapter, h.plugin, null);
+        var hit = new EntityDamageEvent(h.target, EntityDamageEvent.DamageCause.FALL, 1);
+        listener.onEntityDamage(hit);
+        assertTrue(hit.isCancelled());
+        for (int i = 0; i < 3; i++) h.matchLifecycleService.tick();
+        h.matchPlayerAdapter.synchronizeCountdownState(h.matchRepository.findAll());
+        var outsider = h.server.addPlayer("outside");
+        for (var attacker : List.of(outsider, h.requester)) {
+            var attack = new EntityDamageByEntityEvent(attacker, h.target, EntityDamageEvent.DamageCause.ENTITY_ATTACK, 2);
+            listener.onEntityDamageByEntity(attack);
+            assertEquals(attacker == outsider, attack.isCancelled());
+        }
+    }
+
+    @Test
+    void hungerAndNaturalRegenerationRespectKitSettings() {
+        Harness h = new Harness();
+        h.startAndActivateMatch();
+        var lifecycle = new PaperMatchLifecycleListener(
+                h.matchLifecycleService, h.matchRepository, h.matchPlayerAdapter, h.plugin, null);
+        var rules = new PaperKitRulesListener(h.matchPlayerAdapter, lifecycle,
+                new io.github.xreatlabz.revprac.adapters.paper.arenas.PaperArenaResetAdapter(
+                        h.plugin.getDataFolder().toPath(), h.server));
+        var hunger = new org.bukkit.event.entity.FoodLevelChangeEvent(h.target, 10);
+        rules.hunger(hunger);
+        assertTrue(hunger.isCancelled());
+        var natural = new org.bukkit.event.entity.EntityRegainHealthEvent(h.target, 1,
+                org.bukkit.event.entity.EntityRegainHealthEvent.RegainReason.SATIATED);
+        rules.regeneration(natural);
+        assertTrue(natural.isCancelled());
+        var potion = new org.bukkit.event.entity.EntityRegainHealthEvent(h.target, 1,
+                org.bukkit.event.entity.EntityRegainHealthEvent.RegainReason.MAGIC);
+        rules.regeneration(potion);
+        assertFalse(potion.isCancelled());
+        h.matchLifecycleService.forfeit(h.requesterId());
+        var lobby = new org.bukkit.event.entity.FoodLevelChangeEvent(h.target, 10);
+        rules.hunger(lobby);
+        assertFalse(lobby.isCancelled());
     }
 
     private static DamageSource damageSource() {
@@ -306,7 +354,7 @@ final class PaperMatchLifecycleListenerTest {
                     source,
                     new KitId("nodebuff"),
                     "Nodebuff",
-                    new KitRules(false, false, true, false),
+                    new KitRules(false, false, false, false),
                     true);
         }
     }

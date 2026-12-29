@@ -1,5 +1,6 @@
 package io.github.xreatlabz.revprac.adapters.paper.commands;
 
+import static io.github.xreatlabz.revprac.adapters.paper.commands.ChatAssertions.nextText;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -30,7 +31,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockbukkit.mockbukkit.MockBukkit;
 import org.mockbukkit.mockbukkit.ServerMock;
-import org.mockbukkit.mockbukkit.command.CommandResult;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 import org.mockbukkit.mockbukkit.world.WorldMock;
 
@@ -60,9 +60,9 @@ final class RevPracAdminCommandTest {
         RevPracPlugin plugin = MockBukkit.load(RevPracPlugin.class);
         PlayerMock player = server.addPlayer("no-permission");
 
-        CommandResult result = server.execute("revprac", player, "arena", "create", "bridge", "8");
+        server.execute("revprac", player, "arena", "create", "bridge", "8");
 
-        result.assertResponse("You do not have permission to use this command.");
+        assertEquals("! You do not have permission to use this command.", nextText(player));
         assertEquals(List.of(), arenaService(plugin).arenas());
         assertTrue(Files.notExists(plugin.getDataFolder().toPath().resolve("arenas.yml")));
     }
@@ -75,15 +75,24 @@ final class RevPracAdminCommandTest {
         PlayerMock player = server.addPlayer("status-admin");
         player.setOp(true);
 
-        CommandResult status = server.execute("revprac", player, "status");
-        CommandResult metrics = server.execute("revprac", player, "metrics");
-        CommandResult integrations = server.execute("revprac", player, "integrations");
+        server.execute("revprac", player, "status");
+        server.execute("revprac", player, "metrics");
+        server.execute("revprac", player, "integrations");
 
-        status.assertResponse(
-                "RevPrac status: backend=sqlite season=default arenas=0 kits=0 reservations=0 queues=0 matches=0 pending-duels=0 events=0");
-        metrics.assertResponse("Metrics: events=0 duel-requests=0 completed-matches=0 torn-down-matches=0");
-        integrations.assertResponse(
-                "Integrations: SCOREBOARD/FastBoard=absent, PLACEHOLDER/PlaceholderAPI=absent, TAB/TAB=absent, COMBAT_LOG/CombatLogX=absent, PARTY/RevPrac=present");
+        assertEquals("RevPrac  ›  Server status"
+                + "\n  Season default  •  Storage sqlite"
+                + "\n  Arenas 0  •  Kits 0  •  Reserved 0"
+                + "\n  Queued 0  •  Matches 0  •  Requests 0"
+                + "\n  Events 0", nextText(player));
+        assertEquals("RevPrac  ›  Match metrics"
+                + "\n  Events 0  •  Duel requests 0"
+                + "\n  Completed 0  •  Cleaned up 0", nextText(player));
+        assertEquals("RevPrac  ›  Integrations"
+                + "\n  FastBoard  •  scoreboard  •  Missing"
+                + "\n  PlaceholderAPI  •  placeholder  •  Missing"
+                + "\n  TAB  •  tab  •  Missing"
+                + "\n  CombatLogX  •  combat log  •  Missing"
+                + "\n  RevPrac  •  party  •  Detected", nextText(player));
     }
 
     @Test
@@ -95,14 +104,15 @@ final class RevPracAdminCommandTest {
         player.setOp(true);
         player.teleport(new Location(world, 0.0d, 64.0d, 0.0d));
 
-        server.execute("revprac", player, "arena", "create", "bridge", "8").assertResponse("Saved arena bridge.");
+        server.execute("revprac", player, "arena", "create", "bridge", "8");
+        assertEquals("✓ Saved arena bridge.", nextText(player));
         var reservation = arenaService(plugin).reserve(arenaService(plugin).arenas().getFirst().id(), "test");
-        server.execute("revprac", player, "reload", "registries")
-                .assertResponse("registry reload requires no active queue tickets, matches, or arena reservations");
+        server.execute("revprac", player, "reload", "registries");
+        assertEquals("! Finish all matches and clear queues and reservations before reloading.", nextText(player));
         arenaService(plugin).release(reservation.reservationId());
 
-        server.execute("revprac", player, "reload", "registries")
-                .assertResponse("Reloaded registries: arenas=1 kits=0.");
+        server.execute("revprac", player, "reload", "registries");
+        assertEquals("RevPrac  ›  Registries reloaded\n  Arenas 1  •  Kits 0", nextText(player));
     }
 
     @Test
@@ -113,12 +123,12 @@ final class RevPracAdminCommandTest {
         PlayerMock player = server.addPlayer("season-admin");
         player.setOp(true);
 
-        server.execute("revprac", player, "season", "list")
-                .assertResponse("Seasons: default(active)");
-        server.execute("revprac", player, "season", "create", "beta")
-                .assertResponse("Created season beta.");
-        server.execute("revprac", player, "season", "activate", "beta")
-                .assertResponse("Activated season beta.");
+        server.execute("revprac", player, "season", "list");
+        assertEquals("RevPrac  ›  Seasons\n  default  •  Active", nextText(player));
+        server.execute("revprac", player, "season", "create", "beta");
+        assertEquals("✓ Created season beta.", nextText(player));
+        server.execute("revprac", player, "season", "activate", "beta");
+        assertEquals("✓ Activated season beta.", nextText(player));
 
         assertEquals("beta", runtime(plugin).storageRuntime()
                 .seasonRepository()
@@ -126,8 +136,8 @@ final class RevPracAdminCommandTest {
                 .orElseThrow()
                 .id()
                 .value());
-        server.execute("revprac", player, "season", "list")
-                .assertResponse("Seasons: default, beta(active)");
+        server.execute("revprac", player, "season", "list");
+        assertEquals("RevPrac  ›  Seasons\n  default\n  beta  •  Active", nextText(player));
     }
 
     @Test
@@ -140,12 +150,12 @@ final class RevPracAdminCommandTest {
         Location location = new Location(world, 10.75d, 65.25d, -4.4d, 135.0f, -12.5f);
         player.teleport(location);
 
-        CommandResult consoleResult = server.executeConsole("revprac", "arena", "create", "bridge", "8");
-        consoleResult.assertResponse("Only players can use /revprac arena create.");
+        server.executeConsole("revprac", "arena", "create", "bridge", "8");
+        assertEquals("! Only players can use /revprac arena create.", nextText(server.getConsoleSender()));
 
-        CommandResult result = server.execute("revprac", player, "arena", "create", "bridge", "8");
+        server.execute("revprac", player, "arena", "create", "bridge", "8");
 
-        result.assertResponse("Saved arena bridge.");
+        assertEquals("✓ Saved arena bridge.", nextText(player));
         List<ArenaDefinition> arenas = arenaService(plugin).arenas();
         assertEquals(1, arenas.size());
         ArenaDefinition arena = arenas.getFirst();
@@ -165,7 +175,7 @@ final class RevPracAdminCommandTest {
         assertEquals(location.getZ(), arena.spawnOne().z());
         assertEquals(location.getYaw(), arena.spawnOne().yaw());
         assertEquals(location.getPitch(), arena.spawnOne().pitch());
-        assertEquals(arena.spawnOne(), arena.spawnTwo());
+        assertEquals(arena.spawnOne().x() + 2, arena.spawnTwo().x());
 
         Path arenasFile = plugin.getDataFolder().toPath().resolve("arenas.yml");
         assertTrue(Files.exists(arenasFile), "Arena save should persist arenas.yml");
@@ -186,9 +196,9 @@ final class RevPracAdminCommandTest {
         player.getInventory().setHeldItemSlot(4);
         player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 600, 1, false, true, true));
 
-        CommandResult result = server.execute("revprac", player, "kit", "save", "nodebuff");
+        server.execute("revprac", player, "kit", "save", "nodebuff");
 
-        result.assertResponse("Saved kit nodebuff.");
+        assertEquals("✓ Saved kit nodebuff.", nextText(player));
         List<KitDefinition> kits = kitService(plugin).kits();
         assertEquals(1, kits.size());
         KitDefinition kit = kits.getFirst();
@@ -214,11 +224,11 @@ final class RevPracAdminCommandTest {
         PlayerMock player = server.addPlayer("usage-admin");
         player.setOp(true);
 
-        CommandResult arenaResult = server.execute("revprac", player, "arena", "create", "bridge");
-        CommandResult kitResult = server.execute("revprac", player, "kit", "save", "nodebuff", "extra");
+        server.execute("revprac", player, "arena", "create", "bridge");
+        server.execute("revprac", player, "kit", "save", "nodebuff", "extra");
 
-        arenaResult.assertResponse("Usage: /revprac arena create <id> <radius>");
-        kitResult.assertResponse("Usage: /revprac kit save <id>");
+        assertEquals("RevPrac  ›  Command help\n  /revprac arena create <id> <radius>", nextText(player));
+        assertEquals("! Kit options: build ranked hunger no-regen.", nextText(player));
         assertEquals(List.of(), arenaService(plugin).arenas());
         assertEquals(List.of(), kitService(plugin).kits());
     }
@@ -232,9 +242,9 @@ final class RevPracAdminCommandTest {
         player.setOp(true);
         player.teleport(new Location(world, 0.0d, 64.0d, 0.0d));
 
-        CommandResult result = server.execute("revprac", player, "arena", "create", "Bridge!", "8");
+        server.execute("revprac", player, "arena", "create", "Bridge!", "8");
 
-        result.assertResponse("arena id must match [a-z0-9][a-z0-9_-]{0,62}");
+        assertEquals("! Use 1–63 letters, numbers, dashes or underscores. Start with a letter or number.", nextText(player));
         assertEquals(List.of(), arenaService(plugin).arenas());
         assertEquals(List.of(), kitService(plugin).kits());
     }
@@ -252,16 +262,16 @@ final class RevPracAdminCommandTest {
         Files.writeString(blockingPath, "blocking file");
         replaceRuntimeField(plugin, "arenaRegistryFiles", new PaperArenaRegistryFiles(blockingPath));
 
-        CommandResult failedResult = server.execute("revprac", player, "arena", "create", "bridge", "8");
+        server.execute("revprac", player, "arena", "create", "bridge", "8");
 
-        failedResult.assertResponse("Failed to save arenas.yml.");
+        assertEquals("! Failed to save arenas.yml.", nextText(player));
         assertEquals(List.of(), arenaService(plugin).arenas());
 
         replaceRuntimeField(plugin, "arenaRegistryFiles", new PaperArenaRegistryFiles(plugin.getDataFolder().toPath()));
 
-        CommandResult retryResult = server.execute("revprac", player, "arena", "create", "bridge", "8");
+        server.execute("revprac", player, "arena", "create", "bridge", "8");
 
-        retryResult.assertResponse("Saved arena bridge.");
+        assertEquals("✓ Saved arena bridge.", nextText(player));
         assertEquals(List.of("bridge"), arenaService(plugin).arenas().stream()
                 .map(arena -> arena.id().value())
                 .toList());
@@ -280,16 +290,16 @@ final class RevPracAdminCommandTest {
         Files.writeString(blockingPath, "blocking file");
         replaceRuntimeField(plugin, "kitRegistryFiles", new PaperKitRegistryFiles(blockingPath));
 
-        CommandResult failedResult = server.execute("revprac", player, "kit", "save", "nodebuff");
+        server.execute("revprac", player, "kit", "save", "nodebuff");
 
-        failedResult.assertResponse("Failed to save kits.yml.");
+        assertEquals("! Failed to save kits.yml.", nextText(player));
         assertEquals(List.of(), kitService(plugin).kits());
 
         replaceRuntimeField(plugin, "kitRegistryFiles", new PaperKitRegistryFiles(plugin.getDataFolder().toPath()));
 
-        CommandResult retryResult = server.execute("revprac", player, "kit", "save", "nodebuff");
+        server.execute("revprac", player, "kit", "save", "nodebuff");
 
-        retryResult.assertResponse("Saved kit nodebuff.");
+        assertEquals("✓ Saved kit nodebuff.", nextText(player));
         assertEquals(List.of("nodebuff"), kitService(plugin).kits().stream()
                 .map(kit -> kit.id().value())
                 .toList());

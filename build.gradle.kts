@@ -79,7 +79,13 @@ tasks.withType<JavaCompile>().configureEach {
 
 tasks.processResources {
     filteringCharset = "UTF-8"
-    val props = mapOf("version" to project.version)
+    val props = mapOf(
+        "version" to project.version,
+        "hikari" to libs.versions.hikaricp.get(),
+        "flyway" to libs.versions.flyway.get(),
+        "postgres" to libs.versions.postgresql.get(),
+        "sqlite" to libs.versions.sqlite.jdbc.get(),
+    )
     inputs.properties(props)
     filesMatching("plugin.yml") {
         expand(props)
@@ -88,6 +94,8 @@ tasks.processResources {
 
 tasks.test {
     useJUnitPlatform()
+    val runtimeLibraries = listOf(libs.hikaricp, libs.flyway.core, libs.flyway.database.postgresql, libs.postgresql, libs.sqlite.jdbc)
+    systemProperty("revprac.libraries", runtimeLibraries.joinToString(",") { it.get().toString() })
 }
 
 tasks.jacocoTestReport {

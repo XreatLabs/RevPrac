@@ -26,10 +26,9 @@ import org.bukkit.potion.PotionEffectType;
 public final class PaperKitRegistryFiles {
 
     private static final String REGISTRY_FILE_NAME = "kits.yml";
-    // Paper and MockBukkit expose player inventory sections as 36 storage slots, 4 armor slots, and 1 offhand slot.
     private static final int PLAYER_STORAGE_SIZE = 36;
     private static final int PLAYER_ARMOR_SIZE = 4;
-    private static final int PLAYER_EXTRA_SIZE = 1;
+    private static final int PAPER_EXTRA_SIZE = 3;
 
     private final Path dataDirectory;
 
@@ -107,7 +106,10 @@ public final class PaperKitRegistryFiles {
         List<String> extra = toNullableStringList(requireList(values.get("extra"), path + ".extra"), path + ".extra");
         requireSectionLength(storage, PLAYER_STORAGE_SIZE, path + ".storage");
         requireSectionLength(armor, PLAYER_ARMOR_SIZE, path + ".armor");
-        requireSectionLength(extra, PLAYER_EXTRA_SIZE, path + ".extra");
+        // Paper 1.21.11 returns three extra slots. Older saved kits only contain the offhand.
+        if (extra.size() != 1 && extra.size() != PAPER_EXTRA_SIZE) {
+            throw new IllegalArgumentException(path + ".extra must contain one or three entries");
+        }
         return new KitInventory(storage, armor, extra, requireInt(values, "selected-slot", path + ".selected-slot"));
     }
 

@@ -5,8 +5,9 @@ This file is the short map for agents working in RevPrac. Keep it compact. Put d
 ## Read First
 
 - `docs/README.md` is the documentation index.
+- `docs/PLAYING.md` covers setup, commands and operator limits.
 - `docs/PRODUCT.md` defines the product direction and non-goals.
-- `docs/ARCHITECTURE.md` defines planned domain boundaries.
+- `docs/ARCHITECTURE.md` defines domain boundaries.
 - `docs/HARNESS_ENGINEERING.md` defines how this repo adopts harness engineering.
 - `docs/DECISIONS.md` records accepted project decisions.
 
@@ -21,7 +22,7 @@ This file is the short map for agents working in RevPrac. Keep it compact. Put d
 
 ## Project Direction
 
-RevPrac is planned as a Modern Paper 1.21 Minecraft practice core plugin inspired by StrikePractice-style practice workflows. Future plugin setup should follow official PaperMC documentation and avoid introducing server internals unless a documented feature requires them.
+RevPrac is a Paper 1.21.11 Minecraft practice core plugin inspired by StrikePractice-style practice workflows. Future plugin setup should follow official PaperMC documentation and avoid introducing server internals unless a documented feature requires them.
 
 ## Delegation
 

@@ -184,3 +184,25 @@ This log records accepted project decisions. Add new entries when a choice affec
 - Decision: Add party and tournament support as separate plain-Java modules instead of widening the existing single-player `QueueTicket` and 1v1 `MatchParticipants` models in place.
 - Decision: The party slice covers in-memory create, join, leave, leader promotion, disband, status, and exact-size queue eligibility snapshots. The tournament slice covers in-memory create, open, register, start, and complete lifecycle.
 - Rationale: Phase 8 should harden and extend the product without forcing a redesign of the proven duel, queue, and match lifecycle paths before richer UX and load evidence exist.
+
+## 2026-12-29 Gameplay hardening and live verification
+
+- Retire the historical agent execution plans. Keep the roadmap, operator guide and executable checks as the maintained references.
+- Keep solo settlement and rating contracts intact. Team fights and tournament pairings share an unranked elimination service, roster availability checks, arena reservations, session snapshots and kit enforcement. Event state is transient. Brackets are single elimination with byes and replayed draws.
+- Cancel managed deaths and complete the elimination one tick later. Live Paper refuses a teleport during death processing. Restore the saved baseline before resuming recovered gameplay, reserve the arena again and reapply the kit.
+- Journal ordinary direct block edits by arena before allowing them. Replay original block data on release and after abnormal shutdown. Restrict unsupported edits rather than relying on a full-world snapshot.
+- Derive plugin library versions from the Gradle catalog. Support both legacy single-slot extras and the three extra slots observed on live Paper 1.21.11.
+- Use SQLite write-ahead logging with full synchronization on local disk. Mirror match transitions without writing elapsed ticks every frame. Recovery restarts the countdown, so those intermediate writes provided no restoration benefit.
+- Use pinned Mineflayer clients in disposable loopback-only Paper servers to verify real protocol interactions, combat, crash recovery and concurrent queues. The clients are development tools and never ship in the plugin.
+
+## 2026-12-29 Minecraft chat and match feedback
+
+- Use Paper’s native Adventure components for command replies and match feedback. Keep colors, tooltips, clickable commands and action bars in the Paper adapter. Pass names and other dynamic values as literal text.
+- Use explicit outcome labels as well as color. Put the countdown above the hotbar to keep chat readable. Keep history details available on hover for players and inline for the console.
+- Run complete actions through existing commands. Help entries only suggest text. Preserve permission checks, request expiry, settlement timing and the public match event contract. Chat wording is presentation and may change.
+
+## 2026-12-29 Editable message templates
+
+- Keep the bundled English message catalog as the schema and fallback for partial server overrides. Generate `messages.yml` only when missing. Validate a complete replacement before switching the active catalog with `/revprac reload messages`. This operation is independent of registry reloads and active matches.
+- Support MiniMessage styling and named placeholders. Keep commands and permissions in code so editing a label or supplying a player name cannot add an executable action. Application notices pass a key and literal values through the existing participant port.
+- Retain Paper 1.21.11 and Java 21. Use Gradle's library coordinates to verify packaged runtime versions after dependency updates.

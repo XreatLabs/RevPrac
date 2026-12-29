@@ -4,9 +4,11 @@ This directory is the source of truth for RevPrac. `AGENTS.md` should stay short
 
 ## Start Here
 
+- [PLAYING.md](PLAYING.md) covers server setup, commands and operator limits.
 - `PRODUCT.md`: product vision, audience, feature direction, and current non-goals.
 - [`ROADMAP.md`](../ROADMAP.md): implementation phases, dependency policy, and verification gates.
 - `ARCHITECTURE.md`: planned domain boundaries and dependency direction.
+- [VERIFICATION.md](VERIFICATION.md) records the live multiplayer, recovery and load results.
 - `BUILDING.md`: local build, test, smoke, CI, and dependency update workflow.
 - `HARNESS_ENGINEERING.md`: how this repository adopts agent-first harness engineering.
 - `DECISIONS.md`: accepted project decisions and defaults.
@@ -20,4 +22,6 @@ This directory is the source of truth for RevPrac. `AGENTS.md` should stay short
 
 ## Current State
 
-RevPrac now has a Paper 1.21.11 practice-core scaffold with Gradle, tests, CI, a real Paper smoke harness, player-session safety, arena/kit setup, direct duels, queue matchmaking, durable profiles/ratings/history/stats, logical seasons, player record lookup/transfer, rematch, post-match summaries, runtime recovery sidecars, staff operations, public match events, audit, metrics, and minimal party/tournament domain services. Storage supports SQLite and optional PostgreSQL; ratings/history/stats are scoped by the current logical active season while `player_profiles` remain global. Live queue and match repositories stay in memory, with JDBC recovery sidecars used to recover safe runtime state after restart. Physical PostgreSQL season partitioning and richer scale harnesses remain future work.
+RevPrac supports solo duels, ranked and casual matchmaking, party fights and tournaments on Paper 1.21.11. Staff can configure arenas and kits, inspect operations, manage seasons and transfer player records.
+
+SQLite and optional PostgreSQL persist global profiles, seasonal ratings, history and stats. JDBC recovery tables mirror the in-memory solo queue, matches and player snapshots. Physical partitioning remains conditional on measured database scale.

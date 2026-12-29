@@ -40,6 +40,16 @@ public final class TournamentService {
         return updated;
     }
 
+    public Tournament withdraw(TournamentId tournamentId, PlayerId player) {
+        Tournament updated = requireTournament(tournamentId).withdraw(player);
+        tournamentRepository.save(updated);
+        return updated;
+    }
+
+    public void remove(TournamentId id) {
+        tournamentRepository.delete(id);
+    }
+
     public Tournament startTournament(TournamentId tournamentId, Instant startedAt) {
         Objects.requireNonNull(tournamentId, "tournamentId");
         Objects.requireNonNull(startedAt, "startedAt");

@@ -19,13 +19,13 @@ RevPrac is a Minecraft practice core plugin for Paper 1.21.11. It is intended to
 - Configuration and storage that are readable, versioned, and migration-friendly.
 - Integration points for scoreboards, tab lists, placeholders, combat logging, and external services.
 
-## Current Non-Goals
+## Current Scope and Limits
 
 - Arena and kit registry/setup, direct duel/match lifecycle gameplay, in-memory queue orchestration/matchmaking, persisted ratings/history/stats, logical seasons, record import/export, operator-facing cross-player lookup, runtime recovery sidecars, staff operations, audit, metrics, and public match events now exist.
 - Active queue tickets, active matches, managed player sessions, and pending restorations are live in-memory state with JDBC recovery sidecar mirrors; duel requests remain runtime-only.
-- Party and tournament support is currently a minimal plain-Java domain/application slice without a player-facing command UX.
+- Players can manage parties and queue for equal-size elimination fights. Staff can run single-elimination tournaments. Event progression is transient and separate from solo stats. See [the server guide](PLAYING.md).
 - Physical PostgreSQL season partitioning remains future work until scale evidence justifies it.
-- No compatibility promise beyond the documented Paper 1.21.11 direction.
+- The compatibility target is Paper 1.21.11. Optional external plugins have presence checks and can observe the public solo match event API.
 
 ## Product Principles
 

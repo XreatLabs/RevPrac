@@ -1,5 +1,6 @@
 package io.github.xreatlabz.revprac.adapters.paper.commands;
 
+import static io.github.xreatlabz.revprac.adapters.paper.commands.ChatAssertions.nextText;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -31,6 +32,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
+import net.kyori.adventure.text.event.ClickEvent;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.junit.jupiter.api.AfterEach;
@@ -51,10 +53,10 @@ final class RevPracQueueCommandTest {
         Harness harness = new Harness();
 
         harness.command.onCommand(harness.server.getConsoleSender(), command(), "queue", new String[] {"status"});
-        assertEquals("Only players can use /queue.", harness.server.getConsoleSender().nextMessage());
+        assertEquals("! Only players can use /queue.", nextText(harness.server.getConsoleSender()));
 
         harness.command.onCommand(harness.requester, command(), "queue", new String[] {"status"});
-        assertEquals("You do not have permission to use this command.", harness.requester.nextMessage());
+        assertEquals("! You do not have permission to use this command.", nextText(harness.requester));
         assertTrue(harness.queueService.ticket(harness.requesterId()).isEmpty());
     }
 
@@ -69,8 +71,8 @@ final class RevPracQueueCommandTest {
         harness.currentTick.set(84L);
         harness.command.onCommand(harness.target, command(), "queue", new String[] {"join", "ranked", "nodebuff"});
 
-        assertEquals("Joined unranked queue for kit nodebuff.", harness.requester.nextMessage());
-        assertEquals("Joined ranked queue for kit nodebuff.", harness.target.nextMessage());
+        assertEquals("RevPrac  ›  Matchmaking\n  Joined unranked nodebuff  •  [Leave]", nextText(harness.requester));
+        assertEquals("RevPrac  ›  Matchmaking\n  Joined ranked nodebuff  •  [Leave]", nextText(harness.target));
         assertEquals(QueueMode.UNRANKED, harness.queueService.ticket(harness.requesterId()).orElseThrow().key().mode());
         assertEquals(42L, harness.queueService.ticket(harness.requesterId()).orElseThrow().joinedAtTick());
         assertEquals(QueueMode.RANKED, harness.queueService.ticket(harness.targetId()).orElseThrow().key().mode());
@@ -83,20 +85,24 @@ final class RevPracQueueCommandTest {
         harness.requester.setOp(true);
 
         harness.command.onCommand(harness.requester, command(), "queue", new String[] {"status"});
-        assertEquals("You are not queued.", harness.requester.nextMessage());
+        assertEquals("› You’re not in a queue. Use /queue to get started.", nextText(harness.requester));
 
         harness.command.onCommand(harness.requester, command(), "queue", new String[] {"join", "casual", "nodebuff"});
-        assertEquals(RevPracQueueCommand.USAGE, harness.requester.nextMessage());
+        assertEquals("RevPrac  ›  Command help\n  /queue join ranked <kit>\n  /queue join unranked <kit>\n  /queue status\n  /queue leave", nextText(harness.requester));
         assertTrue(harness.queueService.ticket(harness.requesterId()).isEmpty());
+        harness.command.onCommand(harness.requester, command(), "queue", new String[0]);
+        var help = harness.requester.nextComponentMessage();
+        assertTrue(help.children().stream().anyMatch(line ->
+                ClickEvent.suggestCommand("/queue join ranked ").equals(line.clickEvent())));
 
         harness.command.onCommand(harness.requester, command(), "queue", new String[] {"join", "ranked", "nodebuff"});
-        assertEquals("Joined ranked queue for kit nodebuff.", harness.requester.nextMessage());
+        assertEquals("RevPrac  ›  Matchmaking\n  Joined ranked nodebuff  •  [Leave]", nextText(harness.requester));
 
         harness.command.onCommand(harness.requester, command(), "queue", new String[] {"status"});
-        assertEquals("Queued for ranked nodebuff.", harness.requester.nextMessage());
+        assertEquals("RevPrac  ›  Matchmaking\n  Queued for ranked nodebuff  •  [Leave]", nextText(harness.requester));
 
         harness.command.onCommand(harness.requester, command(), "queue", new String[] {"leave"});
-        assertEquals("Left queue.", harness.requester.nextMessage());
+        assertEquals("✓ Left queue.", nextText(harness.requester));
         assertTrue(harness.queueService.ticket(harness.requesterId()).isEmpty());
     }
 
@@ -106,10 +112,10 @@ final class RevPracQueueCommandTest {
         harness.requester.setOp(true);
 
         harness.command.onCommand(harness.requester, command(), "queue", new String[] {"join", "ranked", "boxing"});
-        assertEquals("ranked queue is disabled for kit: boxing", harness.requester.nextMessage());
+        assertEquals("! Ranked play is disabled for boxing. Try /queue join unranked boxing.", nextText(harness.requester));
 
         harness.command.onCommand(harness.requester, command(), "queue", new String[] {"leave"});
-        assertEquals("player is not queued", harness.requester.nextMessage());
+        assertEquals("! You’re not in a queue.", nextText(harness.requester));
     }
 
     private static Command command() {

@@ -1,11 +1,15 @@
 package io.github.xreatlabz.revprac.adapters.paper.commands;
 
+import io.github.xreatlabz.revprac.adapters.paper.chat.Chat;
 import io.github.xreatlabz.revprac.application.matches.DuelRequestService;
 import io.github.xreatlabz.revprac.application.matches.MatchLifecycleService;
 import io.github.xreatlabz.revprac.application.matches.RematchService;
 import io.github.xreatlabz.revprac.domain.arenas.ArenaId;
 import io.github.xreatlabz.revprac.domain.kits.KitId;
+import io.github.xreatlabz.revprac.domain.matches.DuelRequest;
 import io.github.xreatlabz.revprac.domain.players.PlayerId;
+import java.time.Duration;
+import java.util.Map;
 import java.util.Objects;
 import org.bukkit.Server;
 import org.bukkit.command.Command;
@@ -16,9 +20,6 @@ import org.bukkit.entity.Player;
 public final class RevPracDuelCommand implements CommandExecutor {
 
     static final String DUEL_PERMISSION = "revprac.duel";
-    private static final String REQUEST_USAGE =
-            "Usage: /duel <player> <arena> <kit> or /duel request <player> <arena> <kit>";
-
     private final Server server;
     private final DuelRequestService duelRequestService;
     private final RematchService rematchService;
@@ -41,17 +42,19 @@ public final class RevPracDuelCommand implements CommandExecutor {
         Objects.requireNonNull(args, "args");
 
         if (!(sender instanceof Player player)) {
-            sender.sendMessage("Only players can use /duel.");
+            Chat.error(sender, "Only players can use /duel.");
             return true;
         }
         if (!player.hasPermission(DUEL_PERMISSION)) {
-            player.sendMessage("You do not have permission to use this command.");
+            Chat.send(player, "error.permission");
             return true;
         }
 
         try {
             if (args.length == 0) {
-                player.sendMessage(REQUEST_USAGE);
+                Chat.usage(player, "/duel <player> <arena> <kit>", "/duel accept <player>", "/duel deny <player>",
+                        "/duel cancel <player>", "/duel rematch <player>", "/duel spectate <player>",
+                        "/duel leave", "/duel forfeit");
                 return true;
             }
 
@@ -62,34 +65,39 @@ public final class RevPracDuelCommand implements CommandExecutor {
                 case "deny", "decline" -> handleDeny(player, args);
                 case "cancel" -> handleCancel(player, args);
                 case "spectate" -> handleSpectate(player, args);
+                case "leave" -> {
+                    matchLifecycleService.leaveSpectator(new PlayerId(player.getUniqueId()));
+                    Chat.send(player, "duel.stopped");
+                    yield true;
+                }
                 case "forfeit" -> handleForfeit(player, args);
                 default -> handleRequest(player, args);
             };
         } catch (IllegalArgumentException | IllegalStateException exception) {
-            player.sendMessage(exception.getMessage());
+            Chat.error(player, exception.getMessage());
             return true;
         }
     }
 
     private boolean handleRequest(Player sender, String[] args) {
         if (args.length != 3) {
-            sender.sendMessage(REQUEST_USAGE);
+            Chat.usage(sender, "/duel <player> <arena> <kit>", "/duel request <player> <arena> <kit>");
             return true;
         }
 
         Player target = requireOnlinePlayer(args[0]);
-        duelRequestService.request(
+        DuelRequest request = duelRequestService.request(
                 new PlayerId(sender.getUniqueId()),
                 new PlayerId(target.getUniqueId()),
                 new ArenaId(args[1]),
                 new KitId(args[2]));
-        sender.sendMessage("Sent duel request to " + target.getName() + ".");
+        challenge(sender, target, request, false);
         return true;
     }
 
     private boolean handleExplicitRequest(Player sender, String[] args) {
         if (args.length != 4) {
-            sender.sendMessage("Usage: /duel request <player> <arena> <kit>");
+            Chat.usage(sender, "/duel request <player> <arena> <kit>");
             return true;
         }
 
@@ -98,72 +106,88 @@ public final class RevPracDuelCommand implements CommandExecutor {
 
     private boolean handleRematch(Player sender, String[] args) {
         if (args.length != 2) {
-            sender.sendMessage("Usage: /duel rematch <player>");
+            Chat.usage(sender, "/duel rematch <player>");
             return true;
         }
 
         Player target = requireOnlinePlayer(args[1]);
-        rematchService.request(new PlayerId(sender.getUniqueId()), new PlayerId(target.getUniqueId()));
-        sender.sendMessage("Sent duel request to " + target.getName() + ".");
+        DuelRequest request = rematchService.request(new PlayerId(sender.getUniqueId()), new PlayerId(target.getUniqueId()));
+        challenge(sender, target, request, true);
         return true;
+    }
+
+    private static void challenge(Player sender, Player target, DuelRequest request, boolean rematch) {
+        String name = sender.getName();
+        long seconds = Duration.between(request.createdAt(), request.expiresAt()).toSeconds();
+        Chat.send(target, "duel.invite", Map.of(
+                "title", Chat.message(rematch ? "duel.rematch" : "duel.request"),
+                "player", name, "seconds", seconds, "kit", request.kitId().value(), "arena", request.arenaId().value(),
+                "accept", Chat.action("accept", "/duel accept " + name),
+                "decline", Chat.action("decline", "/duel deny " + name)));
+        Chat.send(sender, "duel.sent", Map.of("player", target.getName(),
+                "cancel", Chat.action("cancel", "/duel cancel " + target.getName())));
     }
 
     private boolean handleAccept(Player sender, String[] args) {
         if (args.length != 2) {
-            sender.sendMessage("Usage: /duel accept <player>");
+            Chat.usage(sender, "/duel accept <player>");
             return true;
         }
 
         Player requester = requireOnlinePlayer(args[1]);
         duelRequestService.accept(new PlayerId(requester.getUniqueId()), new PlayerId(sender.getUniqueId()));
-        sender.sendMessage("Accepted duel from " + requester.getName() + ".");
+        Chat.send(sender, "duel.accepted", Map.of("player", requester.getName()));
         return true;
     }
 
     private boolean handleDeny(Player sender, String[] args) {
         if (args.length != 2) {
-            sender.sendMessage("Usage: /duel deny <player>");
+            Chat.usage(sender, "/duel deny <player>");
             return true;
         }
 
         Player requester = requireOnlinePlayer(args[1]);
         duelRequestService.decline(new PlayerId(requester.getUniqueId()), new PlayerId(sender.getUniqueId()));
-        sender.sendMessage("Declined duel from " + requester.getName() + ".");
+        Chat.send(requester, "duel.declined-by", Map.of("player", sender.getName()));
+        Chat.send(sender, "duel.declined", Map.of("player", requester.getName()));
         return true;
     }
 
     private boolean handleCancel(Player sender, String[] args) {
         if (args.length != 2) {
-            sender.sendMessage("Usage: /duel cancel <player>");
+            Chat.usage(sender, "/duel cancel <player>");
             return true;
         }
 
         Player target = requireOnlinePlayer(args[1]);
         duelRequestService.cancel(new PlayerId(sender.getUniqueId()), new PlayerId(target.getUniqueId()));
-        sender.sendMessage("Cancelled duel with " + target.getName() + ".");
+        Chat.send(target, "duel.cancelled-by", Map.of("player", sender.getName()));
+        Chat.send(sender, "duel.cancelled", Map.of("player", target.getName()));
         return true;
     }
 
     private boolean handleSpectate(Player sender, String[] args) {
         if (args.length != 2) {
-            sender.sendMessage("Usage: /duel spectate <player>");
+            Chat.usage(sender, "/duel spectate <player>");
             return true;
         }
 
         Player target = requireOnlinePlayer(args[1]);
+        duelRequestService.requireAvailableToSpectate(new PlayerId(sender.getUniqueId()));
         matchLifecycleService.spectate(new PlayerId(sender.getUniqueId()), new PlayerId(target.getUniqueId()));
-        sender.sendMessage("Spectating " + target.getName() + ".");
+        Chat.send(sender, "duel.spectating", Map.of("player", target.getName(),
+                "leave", Chat.action("leave", "/duel leave")));
         return true;
     }
 
     private boolean handleForfeit(Player sender, String[] args) {
         if (args.length != 1) {
-            sender.sendMessage("Usage: /duel forfeit");
+            Chat.usage(sender, "/duel forfeit");
             return true;
         }
 
         matchLifecycleService.forfeit(new PlayerId(sender.getUniqueId()));
-        sender.sendMessage("Forfeited duel.");
+        Chat.send(sender, "duel.forfeit");
         return true;
     }
 

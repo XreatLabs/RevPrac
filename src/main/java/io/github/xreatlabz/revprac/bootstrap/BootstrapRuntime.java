@@ -9,6 +9,7 @@ import io.github.xreatlabz.revprac.application.arenas.ArenaRegistryService;
 import io.github.xreatlabz.revprac.application.config.RevPracConfig;
 import io.github.xreatlabz.revprac.application.kits.KitRegistryService;
 import io.github.xreatlabz.revprac.application.matches.DuelRequestService;
+import io.github.xreatlabz.revprac.application.matches.EventFightService;
 import io.github.xreatlabz.revprac.application.matches.MatchLifecycleService;
 import io.github.xreatlabz.revprac.application.operations.StaffOperationsService;
 import io.github.xreatlabz.revprac.application.parties.PartyService;
@@ -39,6 +40,7 @@ public final class BootstrapRuntime {
     private final StaffOperationsService staffOperationsService;
     private final PartyService partyService;
     private final TournamentService tournamentService;
+    private final EventFightService eventFights;
     private final AtomicBoolean shutdown = new AtomicBoolean(false);
 
     public BootstrapRuntime(
@@ -196,6 +198,7 @@ public final class BootstrapRuntime {
                 storageRuntime,
                 staffOperationsService,
                 null,
+                null,
                 null);
     }
 
@@ -216,7 +219,9 @@ public final class BootstrapRuntime {
             AutoCloseable storageRuntime,
             StaffOperationsService staffOperationsService,
             PartyService partyService,
-            TournamentService tournamentService) {
+            TournamentService tournamentService,
+            EventFightService eventFights) {
+        this.eventFights = eventFights;
         this.config = Objects.requireNonNull(config, "config");
         this.lifecycleReporter = Objects.requireNonNull(lifecycleReporter, "lifecycleReporter");
         this.playerSessionService = Objects.requireNonNull(playerSessionService, "playerSessionService");
@@ -308,6 +313,7 @@ public final class BootstrapRuntime {
         failure = attemptShutdownStep(failure, queueService, QueueService::shutdownAll);
         failure = attemptShutdownStep(failure, duelRequestService, DuelRequestService::closeIntake);
         failure = attemptShutdownStep(failure, paperMatchTicker, PaperMatchTicker::cancel);
+        failure = attemptShutdownStep(failure, eventFights, EventFightService::shutdown);
         failure = attemptShutdownStep(failure, matchLifecycleService, MatchLifecycleService::shutdownAll);
         failure = attemptShutdownStep(failure, playerSessionService, PlayerSessionService::shutdownAll);
         failure = attemptShutdownStep(failure, storageRuntime, runtime -> {

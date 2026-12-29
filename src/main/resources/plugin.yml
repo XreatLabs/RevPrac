@@ -6,38 +6,52 @@ authors: [XreatLabz]
 website: https://github.com/XreatLabz/RevPrac
 api-version: '1.21.11'
 libraries:
-  - com.zaxxer:HikariCP:7.0.2
-  - org.flywaydb:flyway-core:12.5.0
-  - org.flywaydb:flyway-database-postgresql:12.5.0
-  - org.postgresql:postgresql:42.7.11
-  - org.xerial:sqlite-jdbc:3.53.0.0
+  - com.zaxxer:HikariCP:${hikari}
+  - org.flywaydb:flyway-core:${flyway}
+  - org.flywaydb:flyway-database-postgresql:${flyway}
+  - org.postgresql:postgresql:${postgres}
+  - org.xerial:sqlite-jdbc:${sqlite}
 commands:
+  party:
+    description: Manage a party and join equal-size team fights.
+    usage: /party <create|invite|join|leave|disband|status|queue|dequeue|forfeit>
+    permission: revprac.party
+    permission-message: '! You do not have permission to use this command.'
+  tournament:
+    description: Run or enter a single-elimination tournament.
+    usage: /tournament <create|join|leave|start|status|cancel>
+    permission: revprac.tournament
+    permission-message: '! You do not have permission to use this command.'
   revprac:
     description: RevPrac admin setup, diagnostics, reload, season, metrics, integrations, and audit commands.
     usage: /revprac <arena|kit|status|reload|season|metrics|integrations|audit> ...
     permission: revprac.admin
-    permission-message: You do not have permission to use this command.
+    permission-message: '! You do not have permission to use this command.'
   duel:
     description: RevPrac duel request, accept, deny, cancel, spectate, and forfeit commands.
-    usage: /duel <player> <arena> <kit>|request <player> <arena> <kit>|rematch <player>|accept <player>|deny <player>|cancel <player>|spectate <player>|forfeit
+    usage: /duel <player> <arena> <kit>|request <player> <arena> <kit>|rematch <player>|accept <player>|deny <player>|cancel <player>|spectate <player>|leave|forfeit
     permission: revprac.duel
-    permission-message: You do not have permission to use this command.
+    permission-message: '! You do not have permission to use this command.'
   queue:
     description: RevPrac ranked and unranked queue commands.
     usage: /queue join <ranked|unranked> <kit>|leave|status
     permission: revprac.queue
-    permission-message: You do not have permission to use this command.
+    permission-message: '! You do not have permission to use this command.'
   stats:
     description: RevPrac self-facing stats and match history commands.
     usage: /stats summary <kit>|history [page]
     permission: revprac.stats
-    permission-message: You do not have permission to use this command.
+    permission-message: '! You do not have permission to use this command.'
   records:
     description: RevPrac cross-player records lookup plus import and export commands.
     usage: /records summary <player> <kit>|history <player> [page]|export <player>|import <file>
     permission: revprac.records
-    permission-message: You do not have permission to use this command.
+    permission-message: '! You do not have permission to use this command.'
 permissions:
+  revprac.party:
+    default: true
+  revprac.tournament:
+    default: true
   revprac.admin:
     description: Allows RevPrac setup and staff operations commands.
     default: op

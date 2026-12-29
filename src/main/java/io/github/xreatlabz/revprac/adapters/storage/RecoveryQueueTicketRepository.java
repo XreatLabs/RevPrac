@@ -51,7 +51,12 @@ public final class RecoveryQueueTicketRepository implements QueueTicketRepositor
     public boolean create(QueueTicket ticket) {
         boolean created = delegate.create(ticket);
         if (created) {
-            recoveryRepository.saveQueueTicket(ticket, clock.instant());
+            try {
+                recoveryRepository.saveQueueTicket(ticket, clock.instant());
+            } catch (RuntimeException failure) {
+                delegate.delete(ticket.id());
+                throw failure;
+            }
         }
         return created;
     }

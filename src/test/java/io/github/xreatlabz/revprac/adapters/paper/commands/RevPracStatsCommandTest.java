@@ -1,5 +1,6 @@
 package io.github.xreatlabz.revprac.adapters.paper.commands;
 
+import static io.github.xreatlabz.revprac.adapters.paper.commands.ChatAssertions.nextText;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -30,6 +31,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.StreamSupport;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.ComponentIteratorType;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.junit.jupiter.api.AfterEach;
@@ -50,10 +56,10 @@ final class RevPracStatsCommandTest {
         Harness harness = new Harness();
 
         harness.command.onCommand(harness.server.getConsoleSender(), command(), "stats", new String[] {"history"});
-        assertEquals("Only players can use /stats.", harness.server.getConsoleSender().nextMessage());
+        assertEquals("! Only players can use /stats.", nextText(harness.server.getConsoleSender()));
 
         harness.command.onCommand(harness.player, command(), "stats", new String[] {"history"});
-        assertEquals("You do not have permission to use this command.", harness.player.nextMessage());
+        assertEquals("! You do not have permission to use this command.", nextText(harness.player));
     }
 
     @Test
@@ -62,13 +68,13 @@ final class RevPracStatsCommandTest {
         harness.player.setOp(true);
 
         harness.command.onCommand(harness.player, command(), "stats", new String[0]);
-        assertEquals("Usage: /stats summary <kit>|history [page]", harness.player.nextMessage());
+        assertEquals("RevPrac  ›  Command help\n  /stats summary <kit>\n  /stats history [page]", nextText(harness.player));
 
         harness.command.onCommand(harness.player, command(), "stats", new String[] {"summary"});
-        assertEquals("Usage: /stats summary <kit>|history [page]", harness.player.nextMessage());
+        assertEquals("RevPrac  ›  Command help\n  /stats summary <kit>\n  /stats history [page]", nextText(harness.player));
 
         harness.command.onCommand(harness.player, command(), "stats", new String[] {"history", "1", "extra"});
-        assertEquals("Usage: /stats summary <kit>|history [page]", harness.player.nextMessage());
+        assertEquals("RevPrac  ›  Command help\n  /stats summary <kit>\n  /stats history [page]", nextText(harness.player));
     }
 
     @Test
@@ -88,8 +94,8 @@ final class RevPracStatsCommandTest {
         harness.command.onCommand(harness.player, command(), "stats", new String[] {"summary", "nodebuff"});
 
         assertEquals(
-                "NoDebuff (nodebuff): matches=1 wins=1 losses=0 rating=1185",
-                harness.player.nextMessage());
+                "RevPrac  ›  Stats\n  NoDebuff  •  Rating 1185\n  Played 1  •  Wins 1  •  Losses 0",
+                nextText(harness.player));
     }
 
     @Test
@@ -99,7 +105,7 @@ final class RevPracStatsCommandTest {
 
         harness.command.onCommand(harness.player, command(), "stats", new String[] {"summary", "???"});
 
-        assertEquals("unknown kit: ???", harness.player.nextMessage());
+        assertEquals("! Unknown kit: ???.", nextText(harness.player));
     }
 
     @Test
@@ -172,26 +178,27 @@ final class RevPracStatsCommandTest {
                 instant("2026-05-04T15:00:00Z"));
 
         harness.command.onCommand(harness.player, command(), "stats", new String[] {"history"});
-        assertEquals(
-                "2026-05-04T15:00:00Z kit=nodebuff opponent=Foxtrot result=loss origin=queue_ranked end=win",
-                harness.player.nextMessage());
-        assertEquals(
-                "2026-05-04T14:00:00Z kit=nodebuff opponent=Echo result=win origin=queue_ranked end=win",
-                harness.player.nextMessage());
-        assertEquals(
-                "2026-05-04T13:00:00Z kit=nodebuff opponent=Delta result=loss origin=queue_ranked end=win",
-                harness.player.nextMessage());
-        assertEquals(
-                "2026-05-04T12:00:00Z kit=nodebuff opponent=Gamma result=win origin=queue_ranked end=win",
-                harness.player.nextMessage());
-        assertEquals(
-                "2026-05-04T11:00:00Z kit=nodebuff opponent=Beta result=loss origin=queue_ranked end=win",
-                harness.player.nextMessage());
+        var plain = PlainTextComponentSerializer.plainText();
+        Component firstPage = harness.player.nextComponentMessage();
+        assertEquals(ClickEvent.runCommand("/stats history 2"), navigation(firstPage));
+        Component latest = firstPage.children().stream().filter(child -> plain.serialize(child).contains("Foxtrot"))
+                .findFirst().orElseThrow();
+        assertEquals("04 May 2026, 15:00 UTC  •  Knockout", plain.serialize((Component) latest.hoverEvent().value()));
+        assertEquals("RevPrac  ›  Match history\n  Loss vs Foxtrot  •  nodebuff  •  Ranked"
+                + "\n  Win vs Echo  •  nodebuff  •  Ranked\n  Loss vs Delta  •  nodebuff  •  Ranked"
+                + "\n  Win vs Gamma  •  nodebuff  •  Ranked\n  Loss vs Beta  •  nodebuff  •  Ranked"
+                + "\n  Page 1  •  [Next]", plain.serialize(firstPage));
 
         harness.command.onCommand(harness.player, command(), "stats", new String[] {"history", "2"});
-        assertEquals(
-                "2026-05-04T10:00:00Z kit=nodebuff opponent=Alpha result=win origin=queue_ranked end=win",
-                harness.player.nextMessage());
+        Component secondPage = harness.player.nextComponentMessage();
+        assertEquals(ClickEvent.runCommand("/stats history 1"), navigation(secondPage));
+        assertEquals("RevPrac  ›  Match history\n  Win vs Alpha  •  nodebuff  •  Ranked\n  Page 2  •  [Previous]",
+                plain.serialize(secondPage));
+    }
+
+    private static ClickEvent navigation(Component page) {
+        return StreamSupport.stream(page.iterable(ComponentIteratorType.DEPTH_FIRST).spliterator(), false)
+                .filter(child -> child.clickEvent() != null).findFirst().orElseThrow().clickEvent();
     }
 
     @Test
@@ -201,7 +208,7 @@ final class RevPracStatsCommandTest {
 
         harness.command.onCommand(harness.player, command(), "stats", new String[] {"history"});
 
-        assertEquals("No match history found.", harness.player.nextMessage());
+        assertEquals("RevPrac  ›  Match history\n  No matches this season.", nextText(harness.player));
     }
 
     @Test
@@ -210,17 +217,17 @@ final class RevPracStatsCommandTest {
         harness.player.setOp(true);
 
         harness.command.onCommand(harness.player, command(), "stats", new String[] {"history", "0"});
-        assertEquals("page must be between 1 and 100", harness.player.nextMessage());
+        assertEquals("! Choose a page from 1 to 100.", nextText(harness.player));
 
         harness.command.onCommand(harness.player, command(), "stats", new String[] {"history", "abc"});
-        assertEquals("page must be between 1 and 100", harness.player.nextMessage());
+        assertEquals("! Choose a page from 1 to 100.", nextText(harness.player));
 
         harness.command.onCommand(
                 harness.player,
                 command(),
                 "stats",
                 new String[] {"history", String.valueOf(PlayerRecordQueryService.MAX_HISTORY_PAGE + 1)});
-        assertEquals("page must be between 1 and 100", harness.player.nextMessage());
+        assertEquals("! Choose a page from 1 to 100.", nextText(harness.player));
     }
 
     @Test
@@ -241,8 +248,8 @@ final class RevPracStatsCommandTest {
         harness.command.onCommand(harness.player, command(), "stats", new String[] {"history"});
 
         assertEquals(
-                "2026-05-04T16:00:00Z kit=nodebuff opponent=Unknown player result=win origin=queue_ranked end=win",
-                harness.player.nextMessage());
+                "RevPrac  ›  Match history\n  Win vs Unknown player  •  nodebuff  •  Ranked\n  Page 1",
+                nextText(harness.player));
     }
 
     @Test
@@ -253,10 +260,10 @@ final class RevPracStatsCommandTest {
         harness.recordWin("history-failure", harness.playerId(), playerId("history-opponent"), new KitId("nodebuff"));
 
         harness.command.onCommand(harness.player, command(), "stats", new String[] {"summary", "missing-kit"});
-        assertEquals("unknown kit: missing-kit", harness.player.nextMessage());
+        assertEquals("! Unknown kit: missing-kit.", nextText(harness.player));
 
         harness.command.onCommand(harness.player, command(), "stats", new String[] {"history"});
-        assertEquals("player records are temporarily unavailable", harness.player.nextMessage());
+        assertEquals("! Stats are unavailable. Please try again later.", nextText(harness.player));
     }
 
     @Test
@@ -267,7 +274,7 @@ final class RevPracStatsCommandTest {
 
         harness.command.onCommand(harness.player, command(), "stats", new String[] {"summary", "nodebuff"});
 
-        assertEquals("player records are temporarily unavailable", harness.player.nextMessage());
+        assertEquals("! Stats are unavailable. Please try again later.", nextText(harness.player));
     }
 
     private static Command command() {

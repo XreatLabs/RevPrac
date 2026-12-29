@@ -1,0 +1,32 @@
+import { start, connect, cmd, consoleCommand as run } from './server.mjs'
+
+export async function setup () {
+  await start()
+  await run('forceload add -16 -16 63 16')
+  await run('fill -12 139 -12 60 139 12 stone', /Successfully filled/)
+  const a = await connect('Rook')
+  const b = await connect('Fern')
+  const c = await connect('Iris')
+  const d = await connect('Gale')
+  await run('op Rook', /operator/)
+  await run('tp Rook 0.5 140 0.5 -90 0')
+  await cmd(a, 'revprac arena create alpha 9', /Saved arena/)
+  await run('tp Rook 2.5 140 0.5 90 0')
+  await cmd(a, 'revprac arena setspawn alpha 2', /Saved spawn/)
+  await run('tp Rook 22.5 140 0.5 -90 0')
+  await cmd(a, 'revprac arena create beta 9', /Saved arena/)
+  await run('give Rook netherite_sword')
+  await run('item replace entity Rook armor.head with iron_helmet')
+  await run('give Rook stone 16')
+  await run('effect give Rook minecraft:night_vision 120 0 true')
+  await cmd(a, 'revprac kit save blade ranked no-regen', /Saved kit/)
+  await cmd(a, 'revprac kit save bridge build', /Saved kit/)
+  await run('effect clear Rook')
+  await run('clear @a')
+  await run('give @a apple 3')
+  await run('tp @a 40.5 140 0.5')
+  await cmd(a, 'revprac reload registries', /Arenas 2.*Kits 2/)
+  await cmd(a, 'revprac status', /Reserved 0.*Queued 0.*Matches 0/s)
+  console.log('PASS setup and registry reload')
+  return [a,b,c,d]
+}

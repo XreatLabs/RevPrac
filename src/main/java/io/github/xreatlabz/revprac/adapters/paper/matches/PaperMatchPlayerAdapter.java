@@ -1,16 +1,21 @@
 package io.github.xreatlabz.revprac.adapters.paper.matches;
 
+import io.github.xreatlabz.revprac.adapters.paper.chat.Chat;
 import io.github.xreatlabz.revprac.adapters.paper.kits.PaperKitLoadoutAdapter;
 import io.github.xreatlabz.revprac.domain.arenas.ArenaDefinition;
 import io.github.xreatlabz.revprac.domain.arenas.ArenaSpawnPoint;
 import io.github.xreatlabz.revprac.domain.kits.KitDefinition;
 import io.github.xreatlabz.revprac.domain.matches.Match;
-import io.github.xreatlabz.revprac.domain.matches.MatchState;
 import io.github.xreatlabz.revprac.domain.matches.MatchSide;
+import io.github.xreatlabz.revprac.domain.matches.MatchState;
 import io.github.xreatlabz.revprac.domain.players.PlayerId;
+import io.github.xreatlabz.revprac.ports.matches.EventPlayerPort;
 import io.github.xreatlabz.revprac.ports.matches.MatchPlayerPort;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -22,7 +27,14 @@ import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.entity.Player;
 
-public final class PaperMatchPlayerAdapter implements MatchPlayerPort {
+public final class PaperMatchPlayerAdapter implements MatchPlayerPort, EventPlayerPort {
+
+    record Loadout(ArenaDefinition arena, KitDefinition kit) {}
+    private final Map<PlayerId, Loadout> loadouts = new HashMap<>();
+
+    Loadout loadout(PlayerId id) {
+        return loadouts.get(id);
+    }
 
     private final Server server;
     private final PaperKitLoadoutAdapter kitLoadoutAdapter;
@@ -54,17 +66,27 @@ public final class PaperMatchPlayerAdapter implements MatchPlayerPort {
         Objects.requireNonNull(arenaDefinition, "arenaDefinition");
         Objects.requireNonNull(kitDefinition, "kitDefinition");
 
+        prepareEventPlayer(playerId, side, arenaDefinition, kitDefinition);
+        if (match.state() == MatchState.COUNTDOWN) {
+            countdownFrozenPlayers.add(playerId);
+            Chat.countdown(requireOnlinePlayer(playerId), match.countdownTicksRemaining());
+        }
+    }
+
+    @Override
+    public void prepareEventPlayer(PlayerId playerId, MatchSide side, ArenaDefinition arenaDefinition, KitDefinition kitDefinition) {
         Player player = requireOnlinePlayer(playerId);
-        teleport(player, resolveCombatantLocation(arenaDefinition, side));
+        Location spawn = resolveCombatantLocation(arenaDefinition, side);
+        if (spawn.getBlock().getType().isSolid() || spawn.clone().add(0, 1, 0).getBlock().getType().isSolid()) {
+            throw new IllegalStateException("Blocked spawn in " + arenaDefinition.id().value());
+        }
+        teleport(player, spawn);
         kitLoadoutAdapter.apply(player, kitDefinition);
         configureCombatantState(player);
 
         spectators.remove(playerId);
-        if (match.state() == MatchState.COUNTDOWN) {
-            countdownFrozenPlayers.add(playerId);
-        } else {
-            countdownFrozenPlayers.remove(playerId);
-        }
+        loadouts.put(playerId, new Loadout(arenaDefinition, kitDefinition));
+        countdownFrozenPlayers.remove(playerId);
     }
 
     @Override
@@ -90,6 +112,7 @@ public final class PaperMatchPlayerAdapter implements MatchPlayerPort {
         Objects.requireNonNull(playerId, "playerId");
         countdownFrozenPlayers.remove(playerId);
         spectators.remove(playerId);
+        loadouts.remove(playerId);
 
         Player player = server.getPlayer(playerId.value());
         if (player == null || !player.isOnline()) {
@@ -102,6 +125,8 @@ public final class PaperMatchPlayerAdapter implements MatchPlayerPort {
         player.setAllowFlight(false);
         player.setFlying(false);
         player.setFallDistance(0.0f);
+        player.setFireTicks(0);
+        player.setVelocity(new org.bukkit.util.Vector());
     }
 
     boolean isCountdownFrozen(PlayerId playerId) {
@@ -123,6 +148,19 @@ public final class PaperMatchPlayerAdapter implements MatchPlayerPort {
             }
             stillFrozen.add(match.participants().playerOne());
             stillFrozen.add(match.participants().playerTwo());
+            int ticks = match.countdownTicksRemaining();
+            if (ticks % 20 == 0) {
+                for (PlayerId id : List.of(match.participants().playerOne(), match.participants().playerTwo())) {
+                    Player player = server.getPlayer(id.value());
+                    if (player != null) Chat.countdown(player, ticks);
+                }
+            }
+        }
+        for (PlayerId id : countdownFrozenPlayers) {
+            if (!stillFrozen.contains(id)) {
+                Player player = server.getPlayer(id.value());
+                if (player != null) Chat.countdown(player, 0);
+            }
         }
         countdownFrozenPlayers.retainAll(stillFrozen);
     }

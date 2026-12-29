@@ -63,12 +63,7 @@ final class RevPracPluginPhase6Test {
         PluginCommand recordsCommand = MockBukkit.getMock().getPluginCommand("records");
 
         assertEquals(
-                List.of(
-                        "com.zaxxer:HikariCP:7.0.2",
-                        "org.flywaydb:flyway-core:12.5.0",
-                        "org.flywaydb:flyway-database-postgresql:12.5.0",
-                        "org.postgresql:postgresql:42.7.11",
-                        "org.xerial:sqlite-jdbc:3.53.0.0"),
+                List.of(System.getProperty("revprac.libraries").split(",")),
                 pluginYaml.getStringList("libraries"));
         assertEquals("revprac.stats", pluginYaml.getString("commands.stats.permission"));
         assertTrue(pluginYaml.getBoolean("permissions.revprac.stats.default"));

@@ -116,6 +116,7 @@ public final class DuelRequestService {
         mutationLock.lock();
         try {
             ensureIntakeOpen();
+            expirePendingRequests();
             DuelRequest pendingRequest = requirePendingRequest(requesterId, targetId);
             DuelRequest acceptedRequest = pendingRequest.accept();
             requireAvailableForAcceptedDuel(acceptedRequest);
@@ -164,7 +165,9 @@ public final class DuelRequestService {
             Instant now = clock.instant();
             List<DuelRequest> expiredRequests = new ArrayList<>();
             for (DuelRequest duelRequest : duelRequestRepository.findAll()) {
-                if (duelRequest.state() == DuelRequestState.PENDING && !duelRequest.expiresAt().isAfter(now)) {
+                if (duelRequest.state() != DuelRequestState.PENDING && !duelRequest.expiresAt().isAfter(now)) {
+                    duelRequestRepository.delete(duelRequest.id());
+                } else if (duelRequest.state() == DuelRequestState.PENDING && !duelRequest.expiresAt().isAfter(now)) {
                     expiredRequests.add(duelRequest.expire());
                     duelRequestRepository.delete(duelRequest.id());
                 }
@@ -173,6 +176,10 @@ public final class DuelRequestService {
         } finally {
             mutationLock.unlock();
         }
+    }
+
+    public void requireAvailableToSpectate(PlayerId player) {
+        availabilityService.requireAvailableForDuel(player, "spectator");
     }
 
     public void closeIntake() {

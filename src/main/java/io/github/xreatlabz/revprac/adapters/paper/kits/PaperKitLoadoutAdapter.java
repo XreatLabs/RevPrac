@@ -49,7 +49,10 @@ public final class PaperKitLoadoutAdapter {
         PlayerInventory inventory = player.getInventory();
         requireSectionLength(definition.inventory().storage(), inventory.getStorageContents().length, "storage");
         requireSectionLength(definition.inventory().armor(), inventory.getArmorContents().length, "armor");
-        requireSectionLength(definition.inventory().extra(), inventory.getExtraContents().length, "extra");
+        int extraSize = inventory.getExtraContents().length;
+        if (extraSize != 3 || definition.inventory().extra().size() != 1) {
+            requireSectionLength(definition.inventory().extra(), extraSize, "extra");
+        }
 
         ItemStack[] storageContents = deserializeItems(definition.inventory().storage(), "storage");
         ItemStack[] armorContents = deserializeItems(definition.inventory().armor(), "armor");
@@ -61,7 +64,7 @@ public final class PaperKitLoadoutAdapter {
         player.closeInventory();
         inventory.setStorageContents(storageContents);
         inventory.setArmorContents(armorContents);
-        inventory.setExtraContents(extraContents);
+        inventory.setExtraContents(java.util.Arrays.copyOf(extraContents, extraSize));
         inventory.setHeldItemSlot(definition.inventory().selectedSlot());
 
         player.getActivePotionEffects().stream()

@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.xreatlabz.revprac.adapters.storage.InMemoryMatchRepository;
 import io.github.xreatlabz.revprac.adapters.storage.InMemoryPendingRestorationRepository;
-import io.github.xreatlabz.revprac.adapters.storage.InMemoryPlayerSessionRepository;
 import io.github.xreatlabz.revprac.adapters.storage.InMemoryQueueTicketRepository;
 import io.github.xreatlabz.revprac.domain.arenas.ArenaId;
 import io.github.xreatlabz.revprac.domain.arenas.ArenaReservationId;
@@ -48,7 +47,7 @@ import org.junit.jupiter.api.Test;
 final class RuntimeRecoveryServiceTest {
 
     @Test
-    void bootstrapRestoresOnlineSessionsAndTurnsOfflineManagedSessionsIntoPendingRestorations() {
+    void bootstrapQueuesBothOnlineAndOfflineBaselinesBeforeRestartingGameplay() {
         Harness harness = new Harness();
         PlayerId onlinePlayer = player("recovery-online-session");
         PlayerId offlinePlayer = player("recovery-offline-session");
@@ -64,13 +63,11 @@ final class RuntimeRecoveryServiceTest {
 
         harness.service.recoverBootstrapState();
 
-        assertEquals(
-                new PlayerSession(onlinePlayer, PlayerContext.MATCH, onlineSnapshot),
-                harness.playerSessions.find(onlinePlayer).orElseThrow());
+        assertEquals(onlineSnapshot, harness.pendingRestorations.find(onlinePlayer).orElseThrow().snapshot());
         PendingRestoration restoration = harness.pendingRestorations.find(offlinePlayer).orElseThrow();
         assertEquals(offlineSnapshot, restoration.snapshot());
         assertEquals(TransitionReason.PLUGIN_DISABLE, restoration.reason());
-        assertTrue(harness.playerSessions.find(offlinePlayer).isEmpty());
+        assertTrue(harness.recovery.sessions.get(onlinePlayer) == null);
         assertTrue(harness.recovery.sessions.get(offlinePlayer) == null);
     }
 
@@ -201,17 +198,16 @@ final class RuntimeRecoveryServiceTest {
 
     private static final class Harness {
         private final FakeRuntimeRecoveryRepository recovery = new FakeRuntimeRecoveryRepository();
-        private final InMemoryPlayerSessionRepository playerSessions = new InMemoryPlayerSessionRepository();
         private final InMemoryPendingRestorationRepository pendingRestorations = new InMemoryPendingRestorationRepository();
         private final InMemoryQueueTicketRepository queueTickets = new InMemoryQueueTicketRepository();
         private final InMemoryMatchRepository matches = new InMemoryMatchRepository();
         private final FakePlayerStatePort statePort = new FakePlayerStatePort();
         private final RuntimeRecoveryService service = new RuntimeRecoveryService(
                 recovery,
-                playerSessions,
                 pendingRestorations,
-                queueTickets,
-                matches,
+                queueTickets::create,
+                matches::create,
+                id -> true,
                 statePort);
     }
 

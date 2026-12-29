@@ -1,5 +1,6 @@
 package io.github.xreatlabz.revprac.adapters.paper.commands;
 
+import static io.github.xreatlabz.revprac.adapters.paper.commands.ChatAssertions.nextText;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -22,6 +23,7 @@ import io.github.xreatlabz.revprac.application.queues.PlayerAvailabilityService;
 import io.github.xreatlabz.revprac.domain.arenas.ArenaCuboid;
 import io.github.xreatlabz.revprac.domain.arenas.ArenaDefinition;
 import io.github.xreatlabz.revprac.domain.arenas.ArenaId;
+import io.github.xreatlabz.revprac.domain.arenas.ArenaReservationId;
 import io.github.xreatlabz.revprac.domain.arenas.ArenaSpawnPoint;
 import io.github.xreatlabz.revprac.domain.kits.KitDefinition;
 import io.github.xreatlabz.revprac.domain.kits.KitId;
@@ -44,7 +46,6 @@ import io.github.xreatlabz.revprac.domain.players.PlayerStatusSnapshot;
 import io.github.xreatlabz.revprac.ports.arenas.ArenaResetPort;
 import io.github.xreatlabz.revprac.ports.matches.MatchPlayerPort;
 import io.github.xreatlabz.revprac.ports.players.PlayerStatePort;
-import io.github.xreatlabz.revprac.domain.arenas.ArenaReservationId;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -52,6 +53,9 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.NamespacedKey;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -74,10 +78,10 @@ final class RevPracDuelCommandTest {
         Harness harness = new Harness();
 
         harness.command.onCommand(harness.server.getConsoleSender(), command(), "duel", new String[] {"forfeit"});
-        assertEquals("Only players can use /duel.", harness.server.getConsoleSender().nextMessage());
+        assertEquals("! Only players can use /duel.", nextText(harness.server.getConsoleSender()));
 
         harness.command.onCommand(harness.requester, command(), "duel", new String[] {"target", "arena-one", "nodebuff"});
-        assertEquals("You do not have permission to use this command.", harness.requester.nextMessage());
+        assertEquals("! You do not have permission to use this command.", nextText(harness.requester));
     }
 
     @Test
@@ -87,17 +91,17 @@ final class RevPracDuelCommandTest {
 
         harness.command.onCommand(harness.requester, command(), "duel", new String[] {"target", "arena-one"});
         assertEquals(
-                "Usage: /duel <player> <arena> <kit> or /duel request <player> <arena> <kit>",
-                harness.requester.nextMessage());
+                "RevPrac  ›  Command help\n  /duel <player> <arena> <kit>\n  /duel request <player> <arena> <kit>",
+                nextText(harness.requester));
 
         harness.command.onCommand(harness.requester, command(), "duel", new String[] {"missing", "arena-one", "nodebuff"});
-        assertEquals("Player not found: missing.", harness.requester.nextMessage());
+        assertEquals("! Player not found: missing.", nextText(harness.requester));
 
         harness.command.onCommand(harness.requester, command(), "duel", new String[] {"target", "missing-arena", "nodebuff"});
-        assertEquals("unknown arena: missing-arena", harness.requester.nextMessage());
+        assertEquals("! Unknown arena: missing-arena.", nextText(harness.requester));
 
         harness.command.onCommand(harness.requester, command(), "duel", new String[] {"target", "arena-one", "missing-kit"});
-        assertEquals("unknown kit: missing-kit", harness.requester.nextMessage());
+        assertEquals("! Unknown kit: missing-kit.", nextText(harness.requester));
     }
 
     @Test
@@ -107,9 +111,17 @@ final class RevPracDuelCommandTest {
 
         harness.command.onCommand(harness.requester, command(), "duel", new String[] {"target", "arena-one", "nodebuff"});
 
-        assertEquals("Sent duel request to target.", harness.requester.nextMessage());
+        assertEquals("✓ Sent duel request to target  •  [Cancel]", nextText(harness.requester));
         DuelRequest created = harness.requestRepository.findAll().stream().findFirst().orElseThrow();
         assertEquals(DuelRequestState.PENDING, created.state());
+        Component invite = harness.target.nextComponentMessage();
+        assertEquals("RevPrac  ›  Duel request\n  requester challenged you  •  30s"
+                + "\n  Kit nodebuff  •  Arena arena-one\n  [Accept]  [Decline]",
+                PlainTextComponentSerializer.plainText().serialize(invite));
+        var buttons = invite.children().stream().filter(child -> child.clickEvent() != null).toList();
+        assertEquals(List.of(ClickEvent.runCommand("/duel accept requester"), ClickEvent.runCommand("/duel deny requester")),
+                buttons.stream().map(Component::clickEvent).toList());
+        assertTrue(buttons.stream().allMatch(button -> button.hoverEvent() != null && button.color() != null));
     }
 
     @Test
@@ -122,7 +134,7 @@ final class RevPracDuelCommandTest {
         harness.command.onCommand(
                 harness.requester, command(), "duel", new String[] {"accept", "target", "arena-one"});
 
-        assertEquals("Usage: /duel accept <player>", harness.requester.nextMessage());
+        assertEquals("RevPrac  ›  Command help\n  /duel accept <player>", nextText(harness.requester));
         assertTrue(harness.requestRepository.findAll().isEmpty());
     }
 
@@ -139,7 +151,7 @@ final class RevPracDuelCommandTest {
                 "duel",
                 new String[] {"request", "rematch", "arena-one", "nodebuff"});
 
-        assertEquals("Sent duel request to rematch.", harness.requester.nextMessage());
+        assertEquals("✓ Sent duel request to rematch  •  [Cancel]", nextText(harness.requester));
         DuelRequest created = harness.requestRepository.findAll().stream().findFirst().orElseThrow();
         assertEquals(new PlayerId(reservedNameTarget.getUniqueId()), created.targetId());
     }
@@ -150,13 +162,13 @@ final class RevPracDuelCommandTest {
         harness.requester.setOp(true);
 
         harness.command.onCommand(harness.requester, command(), "duel", new String[] {"rematch"});
-        assertEquals("Usage: /duel rematch <player>", harness.requester.nextMessage());
+        assertEquals("RevPrac  ›  Command help\n  /duel rematch <player>", nextText(harness.requester));
 
         harness.command.onCommand(harness.requester, command(), "duel", new String[] {"rematch", "missing"});
-        assertEquals("Player not found: missing.", harness.requester.nextMessage());
+        assertEquals("! Player not found: missing.", nextText(harness.requester));
 
         harness.command.onCommand(harness.requester, command(), "duel", new String[] {"rematch", "target"});
-        assertEquals("no recent match found for rematch", harness.requester.nextMessage());
+        assertEquals("! No recent match together. Send a new duel request.", nextText(harness.requester));
     }
 
     @Test
@@ -174,7 +186,7 @@ final class RevPracDuelCommandTest {
 
         harness.command.onCommand(harness.requester, command(), "duel", new String[] {"rematch", "target"});
 
-        assertEquals("Sent duel request to target.", harness.requester.nextMessage());
+        assertEquals("✓ Sent duel request to target  •  [Cancel]", nextText(harness.requester));
         DuelRequest created = harness.requestRepository.findAll().stream().findFirst().orElseThrow();
         assertEquals(new ArenaId("arena-one"), created.arenaId());
         assertEquals(new KitId("nodebuff"), created.kitId());
@@ -189,7 +201,7 @@ final class RevPracDuelCommandTest {
 
         harness.command.onCommand(harness.target, command(), "duel", new String[] {"accept", "requester"});
 
-        assertEquals("Accepted duel from requester.", harness.target.nextMessage());
+        assertEquals("✓ Accepted duel from requester.", nextText(harness.target));
         Match acceptedMatch = harness.matchRepository.findByPlayer(harness.requesterId()).orElseThrow();
         assertEquals("COUNTDOWN", acceptedMatch.state().name());
     }
@@ -202,11 +214,11 @@ final class RevPracDuelCommandTest {
         harness.duelRequestService.request(harness.requesterId(), harness.targetId(), new ArenaId("arena-one"), new KitId("nodebuff"));
 
         harness.command.onCommand(harness.target, command(), "duel", new String[] {"deny"});
-        assertEquals("Usage: /duel deny <player>", harness.target.nextMessage());
+        assertEquals("RevPrac  ›  Command help\n  /duel deny <player>", nextText(harness.target));
 
         harness.command.onCommand(harness.target, command(), "duel", new String[] {"deny", "requester"});
 
-        assertEquals("Declined duel from requester.", harness.target.nextMessage());
+        assertEquals("✓ Declined duel from requester.", nextText(harness.target));
         assertTrue(harness.requestRepository.findAll().isEmpty());
     }
 
@@ -219,7 +231,7 @@ final class RevPracDuelCommandTest {
 
         harness.command.onCommand(harness.requester, command(), "duel", new String[] {"cancel", "target"});
 
-        assertEquals("Cancelled duel with target.", harness.requester.nextMessage());
+        assertEquals("✓ Cancelled duel with target.", nextText(harness.requester));
         assertTrue(harness.requestRepository.findAll().isEmpty());
     }
 
@@ -238,11 +250,11 @@ final class RevPracDuelCommandTest {
         harness.playerSessionService.join(harness.spectatorId());
 
         harness.command.onCommand(harness.spectator, command(), "duel", new String[] {"spectate", "requester"});
-        assertEquals("Spectating requester.", harness.spectator.nextMessage());
+        assertEquals("Spectating requester  •  [Leave]", nextText(harness.spectator));
         assertEquals(PlayerContext.SPECTATOR, harness.sessionRepository.find(harness.spectatorId()).orElseThrow().context());
 
         harness.command.onCommand(harness.target, command(), "duel", new String[] {"forfeit"});
-        assertEquals("Forfeited duel.", harness.target.nextMessage());
+        assertEquals("✓ Forfeited duel.", nextText(harness.target));
         assertTrue(harness.matchRepository.findAll().isEmpty());
         assertEquals(PlayerContext.LOBBY, harness.sessionRepository.find(harness.requesterId()).orElseThrow().context());
     }

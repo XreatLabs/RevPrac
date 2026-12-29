@@ -1,11 +1,14 @@
 package io.github.xreatlabz.revprac.application.matches;
 
+import io.github.xreatlabz.revprac.application.matches.MatchMessage.Result;
 import io.github.xreatlabz.revprac.domain.matches.Match;
 import io.github.xreatlabz.revprac.domain.matches.MatchEndReason;
+import io.github.xreatlabz.revprac.domain.matches.MatchOrigin;
 import io.github.xreatlabz.revprac.domain.matches.MatchOutcome;
 import io.github.xreatlabz.revprac.domain.players.PlayerId;
 import io.github.xreatlabz.revprac.ports.matches.PostMatchSummaryPort;
 import java.util.Objects;
+import java.util.Optional;
 
 public final class PostMatchSummaryService {
 
@@ -50,53 +53,24 @@ public final class PostMatchSummaryService {
         try {
             PlayerId opponentId = match.participants().opponentOf(recipientId)
                     .orElseThrow(() -> new IllegalArgumentException("opponent not found"));
-            String opponentLabel = postMatchSummaryPort.playerName(opponentId).orElse(opponentId.value().toString());
-            StringBuilder message = new StringBuilder("Match summary: opponent=")
-                    .append(opponentLabel)
-                    .append(" kit=")
-                    .append(match.kitId().value())
-                    .append(" result=")
-                    .append(resultFor(recipientId, outcome))
-                    .append(" end=")
-                    .append(endFor(outcome.reason()));
-            if (match.origin() == io.github.xreatlabz.revprac.domain.matches.MatchOrigin.QUEUE_RANKED
-                    && isDecisive(outcome.reason())) {
-                settlementResult.ratingChangeFor(recipientId).ifPresent(change -> message.append(" rating=")
-                        .append(change.newRating())
-                        .append(" (")
-                        .append(formatDelta(change.delta()))
-                        .append(")"));
-            }
-            postMatchSummaryPort.send(recipientId, message.toString());
+            boolean rated = match.origin() == MatchOrigin.QUEUE_RANKED
+                    && (outcome.reason() == MatchEndReason.WIN || outcome.reason() == MatchEndReason.FORFEIT);
+            postMatchSummaryPort.send(recipientId, new MatchMessage.Summary(
+                    postMatchSummaryPort.playerName(opponentId), match.kitId(), match.origin(),
+                    resultFor(recipientId, outcome), outcome.reason(),
+                    rated ? settlementResult.ratingChangeFor(recipientId) : Optional.empty()));
         } catch (RuntimeException ignored) {
             // Post-match summaries are best-effort and must not block teardown.
         }
     }
 
-    private static String resultFor(PlayerId recipientId, MatchOutcome outcome) {
+    private static Result resultFor(PlayerId recipientId, MatchOutcome outcome) {
         if (outcome.winnerId().filter(recipientId::equals).isPresent()) {
-            return "win";
+            return Result.WIN;
         }
         if (outcome.loserId().filter(recipientId::equals).isPresent()) {
-            return "loss";
+            return Result.LOSS;
         }
-        return "draw";
-    }
-
-    private static String endFor(MatchEndReason endReason) {
-        return switch (endReason) {
-            case WIN -> "win";
-            case FORFEIT -> "forfeit";
-            case TIMEOUT -> "timeout";
-            case SHUTDOWN -> "shutdown";
-        };
-    }
-
-    private static boolean isDecisive(MatchEndReason endReason) {
-        return endReason == MatchEndReason.WIN || endReason == MatchEndReason.FORFEIT;
-    }
-
-    private static String formatDelta(int delta) {
-        return delta >= 0 ? "+" + delta : Integer.toString(delta);
+        return Result.DRAW;
     }
 }

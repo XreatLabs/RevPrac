@@ -8,36 +8,35 @@ import io.github.xreatlabz.revprac.domain.players.PlayerSession;
 import io.github.xreatlabz.revprac.domain.players.TransitionReason;
 import io.github.xreatlabz.revprac.domain.queues.QueueTicket;
 import io.github.xreatlabz.revprac.domain.queues.QueueTicketState;
-import io.github.xreatlabz.revprac.ports.matches.MatchRepository;
 import io.github.xreatlabz.revprac.ports.players.PendingRestorationRepository;
-import io.github.xreatlabz.revprac.ports.players.PlayerSessionRepository;
 import io.github.xreatlabz.revprac.ports.players.PlayerStatePort;
-import io.github.xreatlabz.revprac.ports.queues.QueueTicketRepository;
 import io.github.xreatlabz.revprac.ports.recovery.RuntimeRecoveryRepository;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 public final class RuntimeRecoveryService {
 
     private final RuntimeRecoveryRepository recoveryRepository;
-    private final PlayerSessionRepository playerSessionRepository;
     private final PendingRestorationRepository pendingRestorationRepository;
-    private final QueueTicketRepository queueTicketRepository;
-    private final MatchRepository matchRepository;
+    private final Consumer<QueueTicket> resumeQueue;
+    private final Consumer<Match> resumeMatch;
+    private final Predicate<PlayerId> ready;
     private final PlayerStatePort playerStatePort;
 
     public RuntimeRecoveryService(
             RuntimeRecoveryRepository recoveryRepository,
-            PlayerSessionRepository playerSessionRepository,
             PendingRestorationRepository pendingRestorationRepository,
-            QueueTicketRepository queueTicketRepository,
-            MatchRepository matchRepository,
+            Consumer<QueueTicket> resumeQueue,
+            Consumer<Match> resumeMatch,
+            Predicate<PlayerId> ready,
             PlayerStatePort playerStatePort) {
         this.recoveryRepository = Objects.requireNonNull(recoveryRepository, "recoveryRepository");
-        this.playerSessionRepository = Objects.requireNonNull(playerSessionRepository, "playerSessionRepository");
         this.pendingRestorationRepository = Objects.requireNonNull(pendingRestorationRepository, "pendingRestorationRepository");
-        this.queueTicketRepository = Objects.requireNonNull(queueTicketRepository, "queueTicketRepository");
-        this.matchRepository = Objects.requireNonNull(matchRepository, "matchRepository");
+        this.resumeQueue = Objects.requireNonNull(resumeQueue);
+        this.resumeMatch = Objects.requireNonNull(resumeMatch);
+        this.ready = Objects.requireNonNull(ready);
         this.playerStatePort = Objects.requireNonNull(playerStatePort, "playerStatePort");
     }
 
@@ -46,10 +45,6 @@ public final class RuntimeRecoveryService {
             pendingRestorationRepository.save(restoration);
         }
         for (PlayerSession session : recoveryRepository.playerSessions()) {
-            if (playerStatePort.isOnline(session.playerId())) {
-                playerSessionRepository.save(session);
-                continue;
-            }
             PendingRestoration restoration = new PendingRestoration(
                     session.playerId(),
                     session.returnSnapshot(),
@@ -76,7 +71,7 @@ public final class RuntimeRecoveryService {
     }
 
     private void recoverQueueTicketIfOnline(QueueTicket ticket) {
-        if (!playerStatePort.isOnline(ticket.playerId())) {
+        if (!playerStatePort.isOnline(ticket.playerId()) || !ready.test(ticket.playerId())) {
             return;
         }
         QueueTicket searchableTicket = ticket.state() == QueueTicketState.PAIRING
@@ -89,16 +84,17 @@ public final class RuntimeRecoveryService {
                         QueueTicketState.SEARCHING)
                 : ticket;
         if (searchableTicket.state() == QueueTicketState.SEARCHING) {
-            queueTicketRepository.create(searchableTicket);
+            resumeQueue.accept(searchableTicket);
         }
     }
 
     private void recoverMatchIfSafe(Match match) {
         if (match.state() == MatchState.COMPLETED) {
-            matchRepository.create(match);
+            resumeMatch.accept(match);
             return;
         }
-        if (!playerStatePort.isOnline(match.participants().playerOne())
+        if (!ready.test(match.participants().playerOne()) || !ready.test(match.participants().playerTwo())
+                || !playerStatePort.isOnline(match.participants().playerOne())
                 || !playerStatePort.isOnline(match.participants().playerTwo())) {
             return;
         }
@@ -116,6 +112,6 @@ public final class RuntimeRecoveryService {
                 Set.of(),
                 java.util.Optional.empty(),
                 java.util.Optional.empty());
-        matchRepository.create(freshCountdown);
+        resumeMatch.accept(freshCountdown);
     }
 }

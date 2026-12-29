@@ -1,5 +1,6 @@
 package io.github.xreatlabz.revprac.adapters.paper.commands;
 
+import static io.github.xreatlabz.revprac.adapters.paper.commands.ChatAssertions.nextText;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -65,18 +66,18 @@ final class RevPracRecordsCommandTest {
         harness.player.setOp(false);
 
         harness.command.onCommand(harness.player, command(), "records", new String[] {"summary", "Target", "nodebuff"});
-        assertEquals("You do not have permission to use this command.", harness.player.nextMessage());
+        assertEquals("! You do not have permission to use this command.", nextText(harness.player));
 
         grant(harness, RevPracRecordsCommand.RECORDS_PERMISSION, true);
         harness.command.onCommand(harness.player, command(), "records", new String[] {"summary", "Target", "nodebuff"});
-        assertEquals("You do not have permission to use this command.", harness.player.nextMessage());
+        assertEquals("! You do not have permission to use this command.", nextText(harness.player));
 
         grant(harness, RevPracRecordsCommand.RECORDS_LOOKUP_PERMISSION, true);
         harness.profile(harness.targetId(), "Target");
         harness.recordWin("console-summary", harness.targetId(), playerId("console-opponent"), new KitId("nodebuff"));
         harness.command.onCommand(harness.server.getConsoleSender(), command(), "records", new String[] {"history", "Target"});
 
-        assertTrue(harness.server.getConsoleSender().nextMessage().contains("kit=nodebuff"));
+        assertTrue(nextText(harness.server.getConsoleSender()).contains("nodebuff"));
     }
 
     @Test
@@ -97,8 +98,8 @@ final class RevPracRecordsCommandTest {
         harness.command.onCommand(harness.player, command(), "records", new String[] {"summary", "target", "nodebuff"});
 
         assertEquals(
-                "Target (" + harness.targetId().value() + "): NoDebuff (nodebuff): matches=1 wins=1 losses=0 rating=1185",
-                harness.player.nextMessage());
+                "RevPrac  ›  Stats  •  Target\n  NoDebuff  •  Rating 1185\n  Played 1  •  Wins 1  •  Losses 0",
+                nextText(harness.player));
     }
 
     @Test
@@ -109,10 +110,10 @@ final class RevPracRecordsCommandTest {
         harness.profile(playerId("ambiguous-two"), "dup");
 
         harness.command.onCommand(harness.player, command(), "records", new String[] {"history", "Dup"});
-        assertEquals("Player name is ambiguous; use UUID: Dup.", harness.player.nextMessage());
+        assertEquals("! Player name is ambiguous; use UUID: Dup.", nextText(harness.player));
 
         harness.command.onCommand(harness.player, command(), "records", new String[] {"history", "Missing"});
-        assertEquals("Unknown player: Missing.", harness.player.nextMessage());
+        assertEquals("! Unknown player: Missing.", nextText(harness.player));
     }
 
     @Test
@@ -130,9 +131,9 @@ final class RevPracRecordsCommandTest {
                 "records",
                 new String[] {"export", harness.targetId().value().toString()});
         assertEquals(
-                "Exported player records for Target (" + harness.targetId().value() + ") to exports/player-records/"
+                "✓ Exported records for Target.\n  exports/player-records/"
                         + harness.targetId().value() + ".yml",
-                harness.player.nextMessage());
+                nextText(harness.player));
 
         Path importsDir = tempDir.resolve("imports/player-records");
         try {
@@ -146,11 +147,11 @@ final class RevPracRecordsCommandTest {
 
         harness.command.onCommand(harness.player, command(), "records", new String[] {"import", "bundle.yml"});
         assertEquals(
-                "Imported player records for Target (" + harness.targetId().value() + ") from imports/player-records/bundle.yml",
-                harness.player.nextMessage());
+                "✓ Imported records for Target.\n  imports/player-records/bundle.yml",
+                nextText(harness.player));
 
         harness.command.onCommand(harness.player, command(), "records", new String[] {"import", "../bundle.yml"});
-        assertEquals("Import file must be a simple .yml filename.", harness.player.nextMessage());
+        assertEquals("! Import file must be a simple .yml filename.", nextText(harness.player));
     }
 
     private static void grant(Harness harness, String permission, boolean value) {

@@ -14,7 +14,10 @@ import io.github.xreatlabz.revprac.adapters.storage.InMemoryPendingRestorationRe
 import io.github.xreatlabz.revprac.adapters.storage.InMemoryPlayerSessionRepository;
 import io.github.xreatlabz.revprac.application.arenas.ArenaRegistryService;
 import io.github.xreatlabz.revprac.application.kits.KitRegistryService;
+import io.github.xreatlabz.revprac.application.matches.MatchMessage.Result;
+import io.github.xreatlabz.revprac.application.matches.MatchMessage.Summary;
 import io.github.xreatlabz.revprac.application.players.PlayerSessionService;
+import io.github.xreatlabz.revprac.application.ratings.RatingProgression.RatingChange;
 import io.github.xreatlabz.revprac.application.ratings.RatingService;
 import io.github.xreatlabz.revprac.domain.arenas.ArenaCuboid;
 import io.github.xreatlabz.revprac.domain.arenas.ArenaDefinition;
@@ -48,8 +51,8 @@ import io.github.xreatlabz.revprac.domain.stats.MatchSettlement;
 import io.github.xreatlabz.revprac.domain.stats.PlayerKitStats;
 import io.github.xreatlabz.revprac.ports.arenas.ArenaResetPort;
 import io.github.xreatlabz.revprac.ports.matches.MatchPlayerPort;
-import io.github.xreatlabz.revprac.ports.matches.PostMatchSummaryPort;
 import io.github.xreatlabz.revprac.ports.matches.MatchSettlementRepository;
+import io.github.xreatlabz.revprac.ports.matches.PostMatchSummaryPort;
 import io.github.xreatlabz.revprac.ports.players.PlayerStatePort;
 import io.github.xreatlabz.revprac.ports.ratings.PlayerRatingRepository;
 import java.time.Clock;
@@ -166,8 +169,10 @@ final class MatchLifecycleServiceTest {
         assertEquals(1, harness.settlementStore().findStats(harness.target(), harness.kitId()).orElseThrow().losses());
         assertEquals(
                 List.of(
-                        "Match summary: opponent=target kit=kit-one result=win end=win",
-                        "Match summary: opponent=requester kit=kit-one result=loss end=win"),
+                        new Summary(Optional.of("target"), new KitId("kit-one"), MatchOrigin.DIRECT_DUEL,
+                                Result.WIN, MatchEndReason.WIN, Optional.empty()),
+                        new Summary(Optional.of("requester"), new KitId("kit-one"), MatchOrigin.DIRECT_DUEL,
+                                Result.LOSS, MatchEndReason.WIN, Optional.empty())),
                 harness.postMatchSummaryPort.allMessages());
     }
 
@@ -333,8 +338,10 @@ final class MatchLifecycleServiceTest {
 
         assertEquals(
                 List.of(
-                        "Match summary: opponent=target kit=kit-one result=win end=win",
-                        "Match summary: opponent=requester kit=kit-one result=loss end=win"),
+                        new Summary(Optional.of("target"), new KitId("kit-one"), MatchOrigin.DIRECT_DUEL,
+                                Result.WIN, MatchEndReason.WIN, Optional.empty()),
+                        new Summary(Optional.of("requester"), new KitId("kit-one"), MatchOrigin.DIRECT_DUEL,
+                                Result.LOSS, MatchEndReason.WIN, Optional.empty())),
                 harness.postMatchSummaryPort.allMessages());
         assertEquals(List.of(), harness.postMatchSummaryPort.messagesFor(harness.spectator()));
     }
@@ -374,8 +381,10 @@ final class MatchLifecycleServiceTest {
         assertEquals(1, settlementRepository.appliedCalls);
         assertEquals(
                 List.of(
-                        "Match summary: opponent=target kit=kit-one result=win end=win rating=1016 (+16)",
-                        "Match summary: opponent=requester kit=kit-one result=loss end=win rating=984 (-16)"),
+                        new Summary(Optional.of("target"), new KitId("kit-one"), MatchOrigin.QUEUE_RANKED,
+                                Result.WIN, MatchEndReason.WIN, Optional.of(new RatingChange(player("requester"), 1016, 16))),
+                        new Summary(Optional.of("requester"), new KitId("kit-one"), MatchOrigin.QUEUE_RANKED,
+                                Result.LOSS, MatchEndReason.WIN, Optional.of(new RatingChange(player("target"), 984, -16)))),
                 harness.postMatchSummaryPort.allMessages());
         assertEquals(1, harness.postMatchSummaryPort.messagesFor(harness.requester()).size());
         assertEquals(1, harness.postMatchSummaryPort.messagesFor(harness.target()).size());
@@ -1113,7 +1122,7 @@ final class MatchLifecycleServiceTest {
     }
 
     private static final class CapturingPostMatchSummaryPort implements PostMatchSummaryPort {
-        private final Map<PlayerId, List<String>> messages = new HashMap<>();
+        private final Map<PlayerId, List<MatchMessage>> messages = new HashMap<>();
 
         @Override
         public Optional<String> playerName(PlayerId playerId) {
@@ -1130,15 +1139,15 @@ final class MatchLifecycleServiceTest {
         }
 
         @Override
-        public void send(PlayerId playerId, String message) {
+        public void send(PlayerId playerId, MatchMessage message) {
             messages.computeIfAbsent(playerId, ignored -> new ArrayList<>()).add(message);
         }
 
-        private List<String> messagesFor(PlayerId playerId) {
+        private List<MatchMessage> messagesFor(PlayerId playerId) {
             return messages.getOrDefault(playerId, List.of());
         }
 
-        private List<String> allMessages() {
+        private List<MatchMessage> allMessages() {
             return java.util.stream.Stream.of(player("requester"), player("target"), player("spectator"))
                     .flatMap(playerId -> messagesFor(playerId).stream())
                     .toList();

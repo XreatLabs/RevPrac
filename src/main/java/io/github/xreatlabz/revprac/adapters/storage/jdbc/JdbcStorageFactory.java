@@ -94,6 +94,8 @@ public final class JdbcStorageFactory {
         hikariConfig.setPoolName("revprac-sqlite");
         hikariConfig.setJdbcUrl("jdbc:sqlite:" + databasePath.toAbsolutePath());
         hikariConfig.setDriverClassName("org.sqlite.JDBC");
+        hikariConfig.addDataSourceProperty("journal_mode", "WAL");
+        hikariConfig.addDataSourceProperty("synchronous", "FULL");
         hikariConfig.setMaximumPoolSize(maximumPoolSize);
         hikariConfig.setMinimumIdle(1);
         hikariConfig.setConnectionInitSql("PRAGMA busy_timeout = 5000");

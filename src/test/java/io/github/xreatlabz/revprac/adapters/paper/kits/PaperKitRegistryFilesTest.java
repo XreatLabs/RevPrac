@@ -389,6 +389,21 @@ final class PaperKitRegistryFilesTest {
         assertTrue(exception.getMessage().contains("kits[0].inventory.extra"));
     }
 
+    @Test
+    void livePaperThreeSlotExtrasSurviveRegistryReload() throws Exception {
+        KitDefinition original = kit("blade", "Blade");
+        KitInventory inventory = original.inventory();
+        KitDefinition live = new KitDefinition(original.id(), original.displayName(),
+                new KitInventory(inventory.storage(), inventory.armor(),
+                        Arrays.asList(inventory.extra().getFirst(), null, null), inventory.selectedSlot()),
+                original.potionEffects(), original.rules(), true);
+        var files = new PaperKitRegistryFiles(tempDir);
+        files.save(List.of(original, new KitDefinition(new KitId("modern"), live.displayName(),
+                live.inventory(), live.potionEffects(), live.rules(), true)));
+        assertEquals(original, files.load().getFirst());
+        assertEquals(live.inventory(), files.load().getLast().inventory());
+    }
+
     private static KitDefinition kit(String id, String displayName) {
         return new KitDefinition(
                 new KitId(id),

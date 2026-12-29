@@ -1,7 +1,8 @@
 package io.github.xreatlabz.revprac.adapters.paper.commands;
 
+import io.github.xreatlabz.revprac.adapters.paper.chat.Chat;
+import io.github.xreatlabz.revprac.adapters.paper.chat.RecordChat;
 import io.github.xreatlabz.revprac.application.players.PlayerKitSummaryView;
-import io.github.xreatlabz.revprac.application.players.PlayerMatchHistoryLineItem;
 import io.github.xreatlabz.revprac.application.players.PlayerMatchHistoryPage;
 import io.github.xreatlabz.revprac.application.players.PlayerRecordQueryService;
 import io.github.xreatlabz.revprac.domain.kits.KitId;
@@ -16,7 +17,6 @@ import org.bukkit.entity.Player;
 public final class RevPracStatsCommand implements CommandExecutor {
 
     static final String STATS_PERMISSION = "revprac.stats";
-    static final String USAGE = "Usage: /stats summary <kit>|history [page]";
     private static final int PAGE_SIZE = Math.min(5, PlayerRecordQueryService.MAX_PAGE_SIZE);
 
     private final PlayerRecordQueryService playerRecordQueryService;
@@ -31,18 +31,17 @@ public final class RevPracStatsCommand implements CommandExecutor {
         Objects.requireNonNull(args, "args");
 
         if (!(sender instanceof Player player)) {
-            sender.sendMessage("Only players can use /stats.");
+            Chat.error(sender, "Only players can use /stats.");
             return true;
         }
         if (!player.hasPermission(STATS_PERMISSION)) {
-            player.sendMessage("You do not have permission to use this command.");
+            Chat.send(player, "error.permission");
             return true;
         }
 
         try {
             if (args.length == 0) {
-                player.sendMessage(USAGE);
-                return true;
+                return sendUsage(player);
             }
 
             return switch (args[0].toLowerCase(Locale.ROOT)) {
@@ -51,7 +50,7 @@ public final class RevPracStatsCommand implements CommandExecutor {
                 default -> sendUsage(player);
             };
         } catch (IllegalArgumentException | IllegalStateException exception) {
-            player.sendMessage(exception.getMessage());
+            Chat.error(player, exception.getMessage());
             return true;
         }
     }
@@ -63,18 +62,7 @@ public final class RevPracStatsCommand implements CommandExecutor {
 
         PlayerKitSummaryView summary =
                 playerRecordQueryService.summary(new PlayerId(player.getUniqueId()), parseKitId(args[1]));
-        StringBuilder message = new StringBuilder()
-                .append(summary.displayName())
-                .append(" (")
-                .append(summary.kitId().value())
-                .append("): matches=")
-                .append(summary.matchesPlayed())
-                .append(" wins=")
-                .append(summary.wins())
-                .append(" losses=")
-                .append(summary.losses());
-        summary.rating().ifPresent(rating -> message.append(" rating=").append(rating.rating()));
-        player.sendMessage(message.toString());
+        RecordChat.summary(player, summary, null);
         return true;
     }
 
@@ -86,19 +74,12 @@ public final class RevPracStatsCommand implements CommandExecutor {
         int page = args.length == 2 ? parsePositivePage(args[1]) : 1;
         PlayerMatchHistoryPage history =
                 playerRecordQueryService.recentHistory(new PlayerId(player.getUniqueId()), page, PAGE_SIZE);
-        if (history.items().isEmpty()) {
-            player.sendMessage("No match history found.");
-            return true;
-        }
-
-        for (PlayerMatchHistoryLineItem item : history.items()) {
-            player.sendMessage(formatHistoryLine(item));
-        }
+        RecordChat.history(player, history, null);
         return true;
     }
 
     private boolean sendUsage(Player player) {
-        player.sendMessage(USAGE);
+        Chat.usage(player, "/stats summary <kit>", "/stats history [page]");
         return true;
     }
 
@@ -115,28 +96,11 @@ public final class RevPracStatsCommand implements CommandExecutor {
         try {
             page = Integer.parseInt(value);
         } catch (NumberFormatException exception) {
-            throw new IllegalArgumentException(PlayerRecordQueryService.HISTORY_PAGE_RANGE_MESSAGE);
+            throw new IllegalArgumentException("Choose a page from 1 to " + PlayerRecordQueryService.MAX_HISTORY_PAGE + ".");
         }
         if (page < 1 || page > PlayerRecordQueryService.MAX_HISTORY_PAGE) {
-            throw new IllegalArgumentException(PlayerRecordQueryService.HISTORY_PAGE_RANGE_MESSAGE);
+            throw new IllegalArgumentException("Choose a page from 1 to " + PlayerRecordQueryService.MAX_HISTORY_PAGE + ".");
         }
         return page;
-    }
-
-    private static String formatHistoryLine(PlayerMatchHistoryLineItem item) {
-        String result = item.won()
-                .map(won -> won ? "win" : "loss")
-                .orElse("draw");
-        return item.completedAt()
-                + " kit="
-                + item.kitId().value()
-                + " opponent="
-                + item.opponentName()
-                + " result="
-                + result
-                + " origin="
-                + item.origin().name().toLowerCase(Locale.ROOT)
-                + " end="
-                + item.endReason().name().toLowerCase(Locale.ROOT);
     }
 }

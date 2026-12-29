@@ -27,23 +27,9 @@ This roadmap does not cover:
 
 ## Current State
 
-RevPrac currently has:
+The foundation and phases 1–8 are implemented for Paper 1.21.11, Java 21 and Gradle 9.5.1. The phase descriptions below record how the project evolved. The [server guide](docs/PLAYING.md) describes current commands and limits. The [verification report](docs/VERIFICATION.md) records live SQLite and PostgreSQL gameplay, crash recovery and load results.
 
-- a Paper 1.21.11 API-only plugin scaffold
-- Gradle 9.5.0 with Kotlin DSL
-- Java 21 as the toolchain floor
-- `plugin.yml` as the plugin metadata entrypoint
-- JUnit Jupiter 6.0.3 and MockBukkit for plugin load/enable tests
-- `scripts/smoke-run-paper.sh` for a real Paper boot smoke check
-
-Current repo shape is intentionally staged:
-
-- arena and kit registry groundwork exists; the direct duel, queue matchmaking, and match engine are implemented; durable player profiles, ratings, match history, per-player per-kit stats, logical seasons, player record lookup/transfer, rematch, post-match summaries, and runtime recovery sidecars are implemented; storage supports SQLite plus optional PostgreSQL, ratings/history/stats are scoped by the current logical active season, and managed player sessions, pending restorations, queue tickets, and active match shells are mirrored to recovery tables
-- staff operations now expose diagnostics, safe registry reloads, integration presence checks, audit reads, metrics reads, and season lifecycle commands through `/revprac`
-- public plugin-facing match lifecycle events are exposed as Bukkit events with an explicit contract version
-- Phase 8 base hardening includes durable audit rows, lightweight operational metrics, season admin rollover, a minimal in-memory party service, and a minimal in-memory tournament service
-- no Gradle subprojects yet
-- physical PostgreSQL season partitioning remains deferred until there is evidence it is needed
+The plugin uses a single Gradle module, standard `plugin.yml` and the Paper API. Physical PostgreSQL season partitioning remains conditional on measured need. Optional external plugin support consists of presence probes and a versioned public solo match event bridge.
 
 ## Product North Star
 
@@ -91,7 +77,7 @@ The long-term feel should match a StrikePractice-style practice server, but the 
 
 ### Phase 0: Foundation Baseline
 
-Status: Current
+Status: Implemented
 
 Goal:
 
@@ -195,7 +181,7 @@ Implemented scope:
 - in-memory arena and kit registry repositories with atomic create semantics
 - Paper YAML adapters for `arenas.yml` and `kits.yml`, including fail-closed validation for malformed registry content
 - Paper kit loadout capture/apply adapter using Base64 `ItemStack.serializeAsBytes()` payloads and namespaced potion effect keys
-- `ArenaResetPort` plus a Phase 3 Paper reset adapter that logs reset requests without block rollback
+- `ArenaResetPort` plus a Paper adapter that journals direct block edits and rolls them back on arena release or recovery
 - `/revprac arena create <id> <radius>` and `/revprac kit save <id>` admin setup commands backed by `plugin.yml` command metadata and `revprac.admin`
 - bootstrap/runtime wiring that loads YAML registries on enable, shares services with commands, and routes invalid registry files through the existing startup failure path
 
@@ -203,8 +189,8 @@ Phase boundary:
 
 - arena reservations are in memory only; durable reservation or match state is deferred to Phase 6 persistence
 - `arenas.yml` and `kits.yml` are operator-managed YAML registry files in the plugin data folder
-- arena reset is a hook boundary only in Phase 3; real block rollback or region reset work is deferred until match teardown needs it
-- setup commands intentionally cover the smallest useful operator flow: create a cuboid arena around the executing player and save the executing player's current kit
+- ordinary block changes are journaled per arena. See the server guide for restrictions on complex edits
+- operators can create a cuboid, use `/revprac arena setspawn <id> <1|2>` and save loadouts with optional `build ranked hunger no-regen` flags
 - arena world references use Paper namespaced world keys, matching player-state snapshots
 - command persistence saves YAML first and mutates in-memory registries only after file persistence succeeds
 
@@ -242,14 +228,14 @@ Implemented scope:
 - `ports.matches` for match/request repository and match-player adapter boundaries
 - `adapters.storage` in-memory match and duel-request repositories that keep active request and match state in memory
 - `adapters.paper.matches` listener, ticker, and player-prep adapters that enforce countdown freeze, spectator protections, death/quit handling, and per-tick progression
-- `/duel <player> <arena> <kit>` plus explicit `/duel request <player> <arena> <kit>` request forms, with accept, deny/decline, cancel, spectate, and forfeit command surface
+- `/duel <player> <arena> <kit>` plus explicit `/duel request <player> <arena> <kit>` request forms, with accept, deny/decline, cancel, spectate, spectator exit, and forfeit command surface
 - `application.config.MatchConfig` defaults and bootstrap wiring for duel-request expiry, countdown length, max duration, and spectator toggles
 
 Phase boundary:
 
 - Phase 4 does not include queueing or matchmaking; those are covered in Phase 5. Ranked progression, ratings, stats, parties, rematch, post-match summaries, and durable persistence remain Phase 6+.
 - match/request state stays in memory for now; durable storage comes later
-- arena reset remains a port boundary; block rollback or arena restoration is deferred to the phase that owns teardown recovery
+- arena release restores the original block data recorded during the match
 - domain event emission is in scope; richer event logging or metrics are not
 
 Exit criteria:
@@ -330,7 +316,7 @@ Goal:
 Implemented scope:
 
 - `application.config.StorageConfig` owns `storage.backend`, backend-specific path/connection settings, and `storage.pool-maximum-size`
-- `plugin.yml` declares the runtime libraries for `com.zaxxer:HikariCP:7.0.2`, `org.flywaydb:flyway-core:12.5.0`, `org.flywaydb:flyway-database-postgresql:12.5.0`, `org.postgresql:postgresql:42.7.11`, and `org.xerial:sqlite-jdbc:3.53.0.0`
+- Gradle expands the runtime library versions in `plugin.yml` from the shared version catalog
 - `JdbcStorageFactory` resolves the SQLite path when needed, opens HikariCP for the selected backend, runs backend-specific Flyway migrations, and only then exposes repositories
 - `JdbcStorageRuntime` exposes JDBC-backed player profile, player rating, match settlement, and season repositories
 - `BootstrapRuntime` closes storage after queue, match, and player teardown
@@ -410,7 +396,7 @@ Validation:
 
 ### Phase 8: Hardening and Scale
 
-Status: Implemented base slice
+Status: Implemented
 
 Goal:
 
@@ -424,7 +410,11 @@ Implemented scope:
 - the compatibility policy is explicit: Paper/Minecraft 1.21.11 is the supported target, standard `plugin.yml` remains the entrypoint, and public event API compatibility starts at `RevPracMatchEvent.CONTRACT_VERSION = 1`
 - `domain.parties`, `application.parties`, `ports.parties`, and `InMemoryPartyRepository` provide a minimal party model with create, join, leave, status, leader promotion, disband, and queue eligibility snapshots
 - `domain.tournaments`, `application.tournaments`, `ports.tournaments`, and `InMemoryTournamentRepository` provide a minimal tournament lifecycle with create, open, register, start, and complete transitions
-- richer party matchmaking brackets, tournament command UX, physical PostgreSQL partitioning, and load-test harnesses remain future expansion points
+- `/party` supports invitation, leader succession, equal-size FIFO teams by kit, queue cancellation and elimination fights with friendly fire protection
+- `/tournament` supports staff administration, registration, withdrawals, automatic pairing, byes, replayed draws and a winner
+- the live harness covers sword combat, race-sensitive restoration, direct block rollback, abrupt process death and repeatable load with optional Java Flight Recorder profiling
+- SQLite uses WAL and full synchronization. Match recovery writes track state transitions instead of every elapsed tick
+- optional PostgreSQL partitioning remains conditional on database scale evidence
 
 Exit criteria:
 
@@ -442,7 +432,7 @@ Validation:
 ./scripts/smoke-run-paper.sh
 ```
 
-Add load or scenario-specific gates only when the feature exists and the harness is real enough to trust.
+Run the [live scenario commands](docs/BUILDING.md#live-multiplayer-scenarios) after the Gradle and Paper gates.
 
 ## Dependency and Framework Policy
 
@@ -507,8 +497,8 @@ RevPrac should use escalating gates as the implementation grows.
 
 ### Scenario and scale gates
 
-- add PvP scenario tests once the match engine can be driven end to end
-- add performance or load gates once there is a repeatable harness and a meaningful baseline
+- run the multiplayer, recovery and load scenarios in `scripts/scenarios/`
+- compare server tick timings and command latencies with the [measured baseline](docs/VERIFICATION.md)
 - add a release matrix only when supported versions or compatibility promises become explicit
 
 ## Maintenance Rules
@@ -519,17 +509,12 @@ RevPrac should use escalating gates as the implementation grows.
 - When a phase completes, mark it here and trim any obsolete guidance instead of leaving stale instructions behind.
 - Prefer small edits that preserve the current module structure until a clear reason exists to split it.
 
-## Open Questions and Deferred Decisions
+## Conditional extensions
 
-- Should ranked matchmaking use a simple MMR window, a tiered ladder, or a hybrid policy?
-- Should player rating be global only, or season-scoped with an archived history model?
-- Should import/export target YAML, JSON, or both for operator workflows?
-- Which integrations become first-class dependencies and which stay optional soft hooks?
-- Should PostgreSQL become a documented optional production target or remain a late-stage adapter?
-- Which public events are stable enough to document as part of the plugin-facing contract?
-
-These are intentionally deferred until the matching phase introduces real implementation pressure.
+Evaluate physical PostgreSQL season partitioning only if profiling shows season-scoped queries need it. Third-party scoreboard, placeholder, tab and combat-log adapters remain optional extensions. The supported public API is the versioned Bukkit match event.
 
 ## Revision History
 
 - 2026-04-30: Initial roadmap drafted from the current Paper scaffold, docs policy, architecture constraints, and phase sequence.
+
+- 2026-12-29: Completed player-facing events, gameplay hardening, live multiplayer scenarios and load profiling.

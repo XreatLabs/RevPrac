@@ -3,11 +3,15 @@ package io.github.xreatlabz.revprac.application.matches;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.github.xreatlabz.revprac.application.matches.MatchMessage.Result;
+import io.github.xreatlabz.revprac.application.matches.MatchMessage.Summary;
+import io.github.xreatlabz.revprac.application.ratings.RatingProgression.RatingChange;
 import io.github.xreatlabz.revprac.application.ratings.RatingProgression;
 import io.github.xreatlabz.revprac.domain.arenas.ArenaId;
 import io.github.xreatlabz.revprac.domain.arenas.ArenaReservationId;
 import io.github.xreatlabz.revprac.domain.kits.KitId;
 import io.github.xreatlabz.revprac.domain.matches.Match;
+import io.github.xreatlabz.revprac.domain.matches.MatchEndReason;
 import io.github.xreatlabz.revprac.domain.matches.MatchOrigin;
 import io.github.xreatlabz.revprac.domain.matches.MatchOutcome;
 import io.github.xreatlabz.revprac.domain.matches.MatchParticipants;
@@ -45,12 +49,12 @@ final class PostMatchSummaryServiceTest {
         service.send(match, settlementResult(match, Optional.of(ratingProgression())));
 
         assertEquals(
-                "Match summary: opponent="
-                        + player("loser").value()
-                        + " kit=nodebuff result=win end=win rating=1016 (+16)",
+                new Summary(Optional.empty(), new KitId("nodebuff"), MatchOrigin.QUEUE_RANKED,
+                        Result.WIN, MatchEndReason.WIN, Optional.of(new RatingChange(player("winner"), 1016, 16))),
                 port.messagesFor(player("winner")).getFirst());
         assertEquals(
-                "Match summary: opponent=Winner kit=nodebuff result=loss end=win rating=984 (-16)",
+                new Summary(Optional.of("Winner"), new KitId("nodebuff"), MatchOrigin.QUEUE_RANKED,
+                        Result.LOSS, MatchEndReason.WIN, Optional.of(new RatingChange(player("loser"), 984, -16))),
                 port.messagesFor(player("loser")).getFirst());
     }
 
@@ -78,16 +82,20 @@ final class PostMatchSummaryServiceTest {
         service.send(timeout, settlementResult(timeout, Optional.empty()));
 
         assertEquals(
-                "Match summary: opponent=Loser kit=nodebuff result=win end=forfeit",
+                new Summary(Optional.of("Loser"), new KitId("nodebuff"), MatchOrigin.QUEUE_UNRANKED,
+                        Result.WIN, MatchEndReason.FORFEIT, Optional.empty()),
                 port.messagesFor(player("winner")).get(0));
         assertEquals(
-                "Match summary: opponent=Winner kit=nodebuff result=loss end=forfeit",
+                new Summary(Optional.of("Winner"), new KitId("nodebuff"), MatchOrigin.QUEUE_UNRANKED,
+                        Result.LOSS, MatchEndReason.FORFEIT, Optional.empty()),
                 port.messagesFor(player("loser")).get(0));
         assertEquals(
-                "Match summary: opponent=Loser kit=nodebuff result=draw end=timeout",
+                new Summary(Optional.of("Loser"), new KitId("nodebuff"), MatchOrigin.QUEUE_RANKED,
+                        Result.DRAW, MatchEndReason.TIMEOUT, Optional.empty()),
                 port.messagesFor(player("winner")).get(1));
         assertEquals(
-                "Match summary: opponent=Winner kit=nodebuff result=draw end=timeout",
+                new Summary(Optional.of("Winner"), new KitId("nodebuff"), MatchOrigin.QUEUE_RANKED,
+                        Result.DRAW, MatchEndReason.TIMEOUT, Optional.empty()),
                 port.messagesFor(player("loser")).get(1));
     }
 
@@ -119,7 +127,8 @@ final class PostMatchSummaryServiceTest {
         assertDoesNotThrow(() -> service.send(rankedWin, settlementResult(rankedWin, Optional.of(ratingProgression()))));
         assertEquals(List.of(), port.messagesFor(player("winner")));
         assertEquals(
-                List.of("Match summary: opponent=Winner kit=nodebuff result=loss end=win rating=984 (-16)"),
+                List.of(new Summary(Optional.of("Winner"), new KitId("nodebuff"), MatchOrigin.QUEUE_RANKED,
+                        Result.LOSS, MatchEndReason.WIN, Optional.of(new RatingChange(player("loser"), 984, -16)))),
                 port.messagesFor(player("loser")));
     }
 
@@ -226,7 +235,7 @@ final class PostMatchSummaryServiceTest {
     private static final class CapturingPostMatchSummaryPort implements PostMatchSummaryPort {
         private final Map<PlayerId, String> names = new HashMap<>();
         private final Map<PlayerId, RuntimeException> failures = new HashMap<>();
-        private final Map<PlayerId, List<String>> messages = new HashMap<>();
+        private final Map<PlayerId, List<MatchMessage>> messages = new HashMap<>();
 
         @Override
         public Optional<String> playerName(PlayerId playerId) {
@@ -234,7 +243,7 @@ final class PostMatchSummaryServiceTest {
         }
 
         @Override
-        public void send(PlayerId playerId, String message) {
+        public void send(PlayerId playerId, MatchMessage message) {
             RuntimeException failure = failures.get(playerId);
             if (failure != null) {
                 throw failure;
@@ -242,7 +251,7 @@ final class PostMatchSummaryServiceTest {
             messages.computeIfAbsent(playerId, ignored -> new ArrayList<>()).add(message);
         }
 
-        private List<String> messagesFor(PlayerId playerId) {
+        private List<MatchMessage> messagesFor(PlayerId playerId) {
             return messages.getOrDefault(playerId, List.of());
         }
     }

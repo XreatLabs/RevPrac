@@ -1,5 +1,6 @@
 package io.github.xreatlabz.revprac;
 
+import io.github.xreatlabz.revprac.adapters.paper.chat.Chat;
 import io.github.xreatlabz.revprac.application.result.Ok;
 import io.github.xreatlabz.revprac.application.result.Result;
 import io.github.xreatlabz.revprac.bootstrap.BootstrapRuntime;
@@ -14,6 +15,7 @@ public class RevPracPlugin extends JavaPlugin {
 
     @Override
     public void onEnable() {
+        Chat.initialize(this);
         Result<BootstrapRuntime> result = bootstrap.enable(this);
         if (result instanceof Ok<BootstrapRuntime> ok) {
             runtime = ok.value();
