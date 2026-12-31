@@ -8,7 +8,7 @@ spotless = "8.6.0"
 hikaricp = "7.0.2"
 flyway = "12.8.0"
 sqlite-jdbc = "3.53.2.0"
-postgresql = "42.7.11"
+postgresql = "42.7.15"
 testcontainers = "1.21.4"
 
 [libraries]
